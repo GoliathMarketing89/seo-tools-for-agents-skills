@@ -1,0 +1,33 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "seo-tools-for-agents",
+  "version": "1.2.0",
+  "description": "Run SEO checks, research, and reports with the SEO data sources you choose.",
+  "author": {
+    "name": "Goliath Marketing"
+  },
+  "license": "MIT",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "SEO Tools for Agents",
+        "shortDescription": "SEO skills and playbooks",
+        "longDescription": "Set up one website. Check indexing, research keywords, plan content, report on search performance, and measure AI visibility using your authorized data sources.",
+        "developerName": "Goliath Marketing",
+        "category": "Productivity",
+        "capabilities": [
+          "Read"
+        ],
+        "websiteURL": "https://seotoolsforagents.com",
+        "privacyPolicyURL": "https://seotoolsforagents.com/privacy-policy",
+        "termsOfServiceURL": "https://seotoolsforagents.com/terms",
+        "defaultPrompt": [
+          "Check why this page is missing from Google and show me the evidence.",
+          "Research keywords for my website using my connected data source.",
+          "Run my first weekly SEO report and show what changed."
+        ],
+        "brandColor": "#075BB6"
+      }
+    }
+  }
+}

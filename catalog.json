@@ -1,0 +1,36 @@
+{
+  "version": "1.2.0",
+  "name": "SEO Tools for Agents",
+  "skills": [
+    {
+      "id": "seo-tools-for-agents",
+      "title": "Set up your SEO agent",
+      "workflow": "https://seotoolsforagents.com/connect"
+    },
+    {
+      "id": "seo-technical-audit",
+      "title": "Audit a page or site",
+      "workflow": "https://seotoolsforagents.com/playbooks/indexing-triage"
+    },
+    {
+      "id": "seo-keyword-research",
+      "title": "Research keywords and competitors",
+      "workflow": "https://seotoolsforagents.com/workflows/map-queries-to-pages"
+    },
+    {
+      "id": "seo-content-planning",
+      "title": "Plan or refresh content",
+      "workflow": "https://seotoolsforagents.com/playbooks/content-refresh"
+    },
+    {
+      "id": "seo-performance-report",
+      "title": "Report on SEO performance",
+      "workflow": "https://seotoolsforagents.com/workflows/write-a-weekly-seo-report"
+    },
+    {
+      "id": "seo-ai-visibility",
+      "title": "Measure visibility in AI answers",
+      "workflow": "https://seotoolsforagents.com/playbooks/ai-search-visibility"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+# SEO Tools for Agents Skills
+
+Six free, MIT-licensed skills from Goliath Marketing for technical SEO, keyword research, content planning, performance reporting, and AI search visibility (AEO). Use them to give Codex a job, the evidence to check, and a next action you can verify.
+
+[Codex setup guide](https://seotoolsforagents.com/guides/codex-seo-setup) · [How SEO Tools for Agents works](https://seotoolsforagents.com/how-it-works)
+
+## Install in Codex
+
+Clone this repository, then install the local plugin from the repository directory.
+
+```sh
+git clone https://github.com/GoliathMarketing89/seo-tools-for-agents-skills.git
+cd seo-tools-for-agents-skills
+codex plugin marketplace add .
+codex plugin add seo-tools-for-agents@goliath-seo
+```
+
+Keep this folder in place. Open a new Codex chat in the project you want to check, type `$seo-tools-for-agents:seo-tools-for-agents`, and add your website and task. The plugin includes the six skills and the public playbook directory. Search Console, GA4, and research data connect separately through accounts you authorize.
+
+### Install the skills in one project
+
+Copy the six folders from [`skills/`](skills/) into `.agents/skills/` inside your project. Keep each folder and its supporting files intact. For example, the technical audit skill should be at `.agents/skills/seo-technical-audit/SKILL.md`. Open that project in Codex and type `$` to select a skill. This route also works without installing the plugin.
+
+### Use another Agent Skills client
+
+Follow your client’s instructions for [Agent Skills](https://agentskills.io/specification) or install from your local clone with the [Skills CLI](https://github.com/vercel-labs/skills). For Cursor, run this from the project you want to work on.
+
+```sh
+npx skills add <path-to-this-clone> --agent cursor --skill '*' --yes
+```
+
+## Run your first check
+
+Start with one public page you manage. Paste this into the chat after selecting the onboarding skill.
+
+> Run a read-only SEO check for [exact URL]. Check whether the page loads, what canonical and indexing instructions it declares, and whether Google has indexed it if Search Console is connected. Report the exact URL, what you verified, the source, the date, and one next check. If private data is unavailable, run the public checks you can and leave the index verdict unknown. Ask before changing the site.
+
+A useful result separates what the page serves from what Google recorded. Check one item yourself before acting on it. For an AEO follow-up, select the AI visibility skill and give it one customer question. Have it record the answer surface, date, brand mention, and linked citation separately. If you are practicing without connectors, use the [SEO and AEO replay pack](https://seotoolsforagents.com/examples/codex-seo-first-checks.json).
+
+## Included skills
+
+| Job | Skill | Website workflow |
+| --- | --- | --- |
+| Set up your SEO agent | [`seo-tools-for-agents`](skills/seo-tools-for-agents/SKILL.md) | [Open workflow](https://seotoolsforagents.com/connect) |
+| Audit a page or site | [`seo-technical-audit`](skills/seo-technical-audit/SKILL.md) | [Open workflow](https://seotoolsforagents.com/playbooks/indexing-triage) |
+| Research keywords and competitors | [`seo-keyword-research`](skills/seo-keyword-research/SKILL.md) | [Open workflow](https://seotoolsforagents.com/workflows/map-queries-to-pages) |
+| Plan or refresh content | [`seo-content-planning`](skills/seo-content-planning/SKILL.md) | [Open workflow](https://seotoolsforagents.com/playbooks/content-refresh) |
+| Report on SEO performance | [`seo-performance-report`](skills/seo-performance-report/SKILL.md) | [Open workflow](https://seotoolsforagents.com/workflows/write-a-weekly-seo-report) |
+| Measure visibility in AI answers | [`seo-ai-visibility`](skills/seo-ai-visibility/SKILL.md) | [Open workflow](https://seotoolsforagents.com/playbooks/ai-search-visibility) |
+
+The [catalog](catalog.json) maps the packaged skills to website workflows.

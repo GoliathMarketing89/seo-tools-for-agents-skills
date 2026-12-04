@@ -1,0 +1,9 @@
+{
+  "name": "seo-tools-for-agents-skills",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/package.test.mjs"
+  }
+}

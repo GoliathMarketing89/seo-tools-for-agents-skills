@@ -1,0 +1,20 @@
+{
+  "name": "goliath-seo",
+  "interface": {
+    "displayName": "Goliath Marketing SEO"
+  },
+  "plugins": [
+    {
+      "name": "seo-tools-for-agents",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
