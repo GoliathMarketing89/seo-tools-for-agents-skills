@@ -27,8 +27,8 @@ Set the confirmed identifiers in the generated `site.json` fields `searchConsole
       "page": "https://example.com/service",
       "from": "2026-10-01",
       "through": "2026-10-28",
-      "gsc": { "property": "sc-domain:example.com", "clicks": 3, "impressions": 101 },
-      "ga4": { "property": "123456", "organicSessions": 12 }
+      "gsc": { "property": "sc-domain:example.com", "clicks": 3, "impressions": 101, "position": 14.1 },
+      "ga4": { "property": "123456", "organicSessions": 12, "totalSessions": 52, "engagedSessions": 34 }
     }
 
 For unattended Google refreshes, use a local authorized-user Google Application Default Credentials file with read-only Search Console and Analytics scopes and enabled APIs. Set `googleAuth` to `application-default` in site.json and run refresh under the same user that will run the schedule. The runner reads the standard gcloud ADC location or GOOGLE_APPLICATION_CREDENTIALS. It requests a rolling 28-day window ending four days ago. Keep credentials outside the project. An agent-only connector does not grant these credentials to a desktop scheduler. In agent-import mode the public check refreshes and the Google figures keep their reporting dates until a new import.
@@ -40,6 +40,10 @@ Use the available evidence to choose the first job. If Google cannot index the m
 Run the check yourself. Append a real entry to `work.json`, preserving existing entries. Each entry has `status` (open, needs approval or done), `action`, dated `evidence`, and optionally `recheck` (what to compare and when). Keep a completed check distinct from an unapplied fix. Run `node workspace.mjs render seo-workspace` and inspect the dashboard. On the next session, read site.json, work.json, the latest check and the evidence dates before choosing another job.
 
 ## Schedule and prove the next run
+
+The dashboard links directly to the selected page’s Search Console performance report and the site’s GA4 traffic acquisition report. For richer agent imports, request average position on the same page-filtered Search Console read. Fetch sessions and engaged sessions across all channels separately from organic sessions. Keep each source’s date range aligned. Older reports with only organic sessions still work.
+
+For an existing weekly Windows task, open **Change schedule**, choose a weekday and local time, then save. The dashboard updates the task trigger, reads the next run from Windows, and keeps the existing connector action.
 
 Confirm cadence, time zone and which data should refresh. For a Windows project with Task Scheduler, run these from PowerShell with the installed script path and absolute workspace path. Times are in the computer's current local time zone. The current user must be signed in for an interactive-user task. Point the task to a stable Node installation.
 

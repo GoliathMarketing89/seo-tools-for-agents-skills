@@ -10,37 +10,83 @@ function time(value, dayOnly = false) {
   return `<time datetime="${esc(value)}">${esc(date.toLocaleString("en-US",opts))}</time>`;
 }
 const metric = (label, value) => `<div class="metric"><strong>${value == null ? "—" : esc(value.toLocaleString("en-US"))}</strong><span>${label}</span></div>`;
-function sourceNote(source, scope) {
-  if (!source) return "Waiting for a verified report.";
-  if (source.status === "no rows") return "Google returned no matching rows for this period.";
-  return scope;
+function reportCards(site, evidence) {
+  const {gsc, ga4} = evidence || {};
+  const page = new URL(site.page);
+  const homepage = page.pathname === "/" && !page.search;
+  const search = new URL("https://search.google.com/search-console/performance/search-analytics");
+  if (site.searchConsoleProperty) search.searchParams.set("resource_id", site.searchConsoleProperty);
+  search.searchParams.set("page", "!" + page.href);
+  const params = new URLSearchParams({r:"lifecycle-traffic-acquisition-v2",collectionId:"life-cycle"});
+  if (evidence) {
+    const from = evidence.from.replaceAll("-", "");
+    const through = evidence.through.replaceAll("-", "");
+    search.searchParams.set("start_date", from);
+    search.searchParams.set("end_date", through);
+    params.set("params", "_u.date00=" + from + "&_u.date01=" + through);
+  }
+  const analyticsUrl = site.ga4Property ? "https://analytics.google.com/analytics/web/#/p" + encodeURIComponent(site.ga4Property) + "/reports/explorer?" + params : "https://analytics.google.com/";
+  const stats = [];
+  if (gsc?.impressions > 0) stats.push((100*gsc.clicks/gsc.impressions).toLocaleString("en-US",{maximumFractionDigits:1}) + "% click-through rate");
+  if (gsc?.position != null) stats.push("Average position " + gsc.position.toFixed(1));
+  const searchNote = !gsc ? "Waiting for a page report." : gsc.status === "no rows" ? "No search activity reported for this page." : stats.join(" · ");
+  const traffic = [];
+  if (ga4?.totalSessions != null) traffic.push(metric("Sessions", ga4.totalSessions),metric("Engaged sessions",ga4.engagedSessions));
+  if (ga4?.organicSessions != null) traffic.push(metric("Organic search sessions",ga4.organicSessions));
+  const trafficNote = !ga4 ? "Waiting for a traffic report." : ga4.totalStatus === "no rows" ? "No sessions reported across the site for this period." : ga4.status === "no rows" ? "No organic search sessions reported for this period." : "";
+  return `<div class="sources">
+    <a class="source" href="${esc(search.href)}" target="_blank" rel="noopener noreferrer">
+      <h3>Google Search Console</h3><p class="context">${homepage ? "Homepage" : "Page"} · ${esc(page.host + page.pathname + page.search)}</p>
+      <div class="metrics">${metric("Impressions",gsc?.impressions)}${metric("Clicks",gsc?.clicks)}</div>
+      <p class="note">${esc(searchNote)}</p><span class="report-link">Open search performance ↗</span>
+    </a>
+    <a class="source analytics" href="${esc(analyticsUrl)}" target="_blank" rel="noopener noreferrer">
+      <h3>Google Analytics</h3><p class="context">All pages · ${esc(page.host)}</p>
+      <div class="metrics">${traffic.join("")}</div><p class="note">${trafficNote}</p>
+      <span class="report-link">Open traffic acquisition ↗</span>
+    </a></div>`;
 }
 
-export function dashboard({site, evidence, jobs, checks, schedule, mode, savedAt, address}) {
-  const {gsc,ga4} = evidence || {};
+function scheduleCard(schedule, mode, address) {
+  const date = new Date(schedule?.nextRun);
+  if (!Number.isFinite(date.getTime())) return '<section class="panel schedule" id="schedule"><h2>Next scheduled check</h2><p>No check scheduled.</p></section>';
+  const days = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  const localTime = [date.getHours(),date.getMinutes()].map(v=>String(v).padStart(2,"0")).join(":");
+  const options = days.map((day,i)=>`<option${i === date.getDay() ? " selected" : ""}>${day}</option>`).join("");
+  const canEdit = process.platform === "win32" && /^STFA-local-[A-F0-9]{20}$/.test(schedule.name);
+  const form = `<details id="edit-schedule"><summary>Change schedule</summary><form>
+    <label>Every week on <select name="day">${options}</select></label>
+    <label>Time · ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)} <input type="time" name="at" value="${localTime}" required></label>
+    <button type="submit">Save schedule</button></form></details>`;
+  const editor = mode === "snapshot" ? `<a href="${esc(address)}#schedule">Change schedule</a>` : form;
+  const next = date > new Date() ? time(schedule.nextRun) : "Next run awaiting confirmation";
+  return `<section class="panel schedule" id="schedule"><div><h2>Next scheduled check</h2><p class="next-time">${next}</p></div>
+    ${canEdit ? editor : ""}<p id="schedule-feedback" role="status"></p></section>`;
+}
+
+export function dashboard({site, evidence, jobs, checks, schedule, mode, address}) {
+  const page = new URL(site.page);
+  const pageName = page.pathname === "/" && !page.search ? "Homepage" : page.pathname + page.search;
   const current = checks[0];
   const priority = {"needs approval":0, open:1, done:2};
   jobs = [...jobs].sort((a,b) => priority[a.status] - priority[b.status]);
   const ready = jobs.find(job => job.status !== "done");
   const failedPage = current && (current.status == null || current.status >= 400);
-  const focus = failedPage ? "Check why the priority page is unavailable" : ready?.action || current?.next || "Run the first priority page check";
+  const focus = failedPage ? "The last check could not open " + pageName : ready?.action;
   const focusLink = failedPage || !ready ? "#page" : "#work";
   const period = evidence ? time(evidence.from,true) + " – " + time(evidence.through,true) : "Waiting for the first Google report";
   const entries = jobs.map(job => `<article class="workitem" data-status="${esc(job.status)}"><span class="badge ${job.status === "done" ? "done" : job.status === "needs approval" ? "approval" : ""}">${esc({"open":"Open","needs approval":"Needs approval","done":"Done"}[job.status])}</span><h3>${esc(job.action)}</h3><p>${esc(job.evidence)}</p>${job.recheck ? `<p class="note"><b>Follow-up</b> · ${esc(job.recheck)}</p>` : ""}</article>`).join("");
-  const pageStatus = current?.status == null ? "Request failed" : current.status >= 400 ? "Page returned an error" : current.status >= 300 ? "Page redirected" : "Page responded";
   const buttons = mode === "snapshot" ? `<a class="btn" href="${esc(address)}#analytics">Open live analytics →</a>` : mode === "import" ? '<button id="import-report" type="button">Import agent report</button><input id="report" hidden type="file" accept=".json,application/json">' : '<button id="refresh" type="button"><span aria-hidden="true">↻</span> Refresh analytics</button>';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SEO workspace · ${esc(new URL(site.page).hostname)}</title><style>${css}</style></head><body data-mode="${esc(mode)}">
-  <header class="mast"><div class="wrap"><div class="bar"><span class="wordmark"><span aria-hidden="true" class="mark">↗</span>SEO Tools for Agents</span><nav aria-label="Workspace"><a href="#analytics">Analytics</a><a href="#work">Work queue</a><a href="#page">Page checks</a></nav></div><div class="intro"><h1>${esc(new URL(site.page).hostname)}</h1><p>${esc(site.goal)}</p></div></div></header>
-  <main class="wrap body"><section class="focus"><span class="label">${ready?.status === "needs approval" && !failedPage ? "Your approval is needed" : "Next action"}</span><h2>${esc(focus)}</h2><a href="${focusLink}">${focusLink === "#work" ? "Review the evidence" : "View page check"} →</a></section>
+  <header class="mast"><div class="wrap"><div class="bar"><span class="wordmark"><span aria-hidden="true" class="mark">↗</span>SEO Tools for Agents</span><nav aria-label="Workspace"><a href="#analytics">Analytics</a><a href="#work">Work queue</a><a href="#schedule">Schedule</a></nav></div><div class="intro"><h1>${esc(new URL(site.page).hostname)}</h1><p>${esc(site.goal)}</p></div></div></header>
+  <main class="wrap body"><details class="priority" id="page"><summary>Priority page <strong>${esc(pageName)}</strong></summary><p>The main page we’re working on is <a href="${esc(site.page)}">${esc(site.page)}</a>.</p></details>
+  ${focus ? `<section class="focus"><span class="label">${ready?.status === "needs approval" && !failedPage ? "Your approval is needed" : "Next action"}</span><h2>${esc(focus)}</h2><a href="${focusLink}">${focusLink === "#work" ? "Review the evidence" : "View page"} →</a></section>` : ""}
   <section class="panel" id="analytics"><div class="head"><div><h2>Search performance</h2><p class="sub">${period}</p></div><div class="controls">${buttons}</div></div><div id="feedback" role="status" aria-live="polite"></div>
   ${mode === "snapshot" ? `<details><summary>How to refresh this snapshot</summary><p>Open the live dashboard on this computer to update analytics. If it is closed, ask your agent to start it with the project’s Google connection.</p></details>` : ""}
-  <div class="sources"><article class="source"><div class="sourcehead"><h3>Google Search Console</h3><span class="scope">Priority page</span></div><div class="metrics">${metric("Search impressions",gsc?.impressions)}${metric("Search clicks",gsc?.clicks)}</div><p class="note">${sourceNote(gsc,"How often this page appeared in Google Search and how often someone clicked.")}</p></article>
-  <article class="source analytics"><div class="sourcehead"><h3>Google Analytics</h3><span class="scope">Whole site</span></div><div class="metrics">${metric("Organic search sessions",ga4?.organicSessions)}</div><p class="note">${sourceNote(ga4,"Visits that began with an unpaid search result.")}</p></article></div>
-  <details><summary>Report details</summary><p>Search Console property · ${esc(gsc?.property ?? "Awaiting report")}</p><p>GA4 property · ${esc(ga4?.property ?? "Awaiting report")}</p>${savedAt ? `<p>Report saved locally · ${time(savedAt)}</p>` : ""}</details>
+  ${reportCards(site, evidence)}
   ${current?.googleError ? `<p class="tip">Last scheduled or page refresh reported a Google error · ${esc(current.googleError)}</p>` : ""}</section>
-  <div class="pair"><section class="panel" id="work"><div class="head"><div><h2>Work queue</h2><p class="sub">${jobs.filter(j=>j.status==="open").length} open · ${jobs.filter(j=>j.status==="needs approval").length} awaiting approval · ${jobs.filter(j=>j.status==="done").length} done</p></div>
+  <section class="panel" id="work"><div class="head"><div><h2>Work queue</h2><p class="sub">${jobs.filter(j=>j.status==="open").length} open · ${jobs.filter(j=>j.status==="needs approval").length} awaiting approval · ${jobs.filter(j=>j.status==="done").length} done</p></div>
   <select aria-label="Filter work by status" id="filter"><option value="all">All work</option><option value="open">Open</option><option value="needs approval">Needs approval</option><option value="done">Done</option></select></div>${entries}<p class="empty note" id="empty" ${jobs.length ? "hidden" : ""}>${jobs.length ? "No work matches this filter." : "Your agent can record its first finding and follow-up here."}</p></section>
-  <div class="side"><section class="panel" id="page"><h2>Priority page</h2><p><a class="url" href="${esc(site.page)}">${esc(site.page)}</a></p><p><b>${current ? pageStatus + (current.status == null ? "" : " · HTTP " + esc(current.status)) : "Awaiting the first check"}</b></p>${current ? `<p class="note">Checked ${time(current.at)}</p><p>${esc(current.next)}</p><details><summary>Recent page checks (${checks.length})</summary><ul>${checks.map(c=>`<li>${time(c.at)}${esc(c.observed)}</li>`).join("")}</ul></details>` : ""}</section>
-  <section class="panel"><h2>Next scheduled check</h2>${schedule ? `<p><strong>${time(schedule.nextRun)}</strong></p><p class="note">${esc(schedule.scope)}</p><details><summary>Schedule details</summary><p>${esc(schedule.name)}</p><p>Last verified ${time(schedule.verifiedAt)}</p></details>` : "<p>On demand. No schedule has been verified.</p>"}</section></div></div>
+  ${scheduleCard(schedule, mode, address)}
   <footer>SEO Tools for Agents · Local workspace</footer></main><script>${client}</script></body></html>`;
 }

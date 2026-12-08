@@ -44,13 +44,15 @@ export async function serveDashboard(folder, args, actions) {
       const mode = getMode();
       if (req.method === "GET" && req.url === address.pathname) return send(200,actions.html(mode),"text/html");
       const route = address.pathname + (mode === "import" ? "import" : "refresh");
-      if (req.url !== route || req.method !== "POST") return send(404,"Unknown workspace action.");
-      if (req.headers.origin !== address.origin || req.headers["x-workspace-action"] !== "analytics")
+      const scheduling = req.url === address.pathname + "schedule" && typeof actions.schedule === "function";
+      if ((!scheduling && req.url !== route) || req.method !== "POST") return send(404,"Unknown workspace action.");
+      if (req.headers.origin !== address.origin || req.headers["x-workspace-action"] !== (scheduling ? "schedule" : "analytics"))
         return send(403,"Refresh from the open local dashboard.");
       if (updating) return send(409,"A refresh is already running. Try again when it finishes.");
       updating = true;
       try {
-        if (mode === "import") actions.save(await uploadedReport(req));
+        if (scheduling) await actions.schedule(await uploadedReport(req));
+        else if (mode === "import") actions.save(await uploadedReport(req));
         else if (mode === "connector") {
           try { await execute(executable,parameters,{cwd:folder,windowsHide:true,timeout:150000}); }
           catch { throw Error("The local connector failed. Check its Google access and try again."); }

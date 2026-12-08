@@ -33,7 +33,7 @@ export async function googleReport(site) {
         dimensionFilterGroups: [{ filters: [{ dimension: "page", operator: "equals", expression: site.page }] }],
       }, token);
       const row = result.rows?.[0];
-      report.gsc = row ? { property: site.searchConsoleProperty, clicks: row.clicks, impressions: row.impressions } : { property: site.searchConsoleProperty, status: "no rows" };
+      report.gsc = row ? { property: site.searchConsoleProperty, clicks: row.clicks, impressions: row.impressions, position: row.position } : { property: site.searchConsoleProperty, status: "no rows" };
     } catch (error) { failures.push(error.message); }
   }
   if (site.ga4Property) {
@@ -45,6 +45,15 @@ export async function googleReport(site) {
       }, token);
       const row = result.rows?.[0];
       report.ga4 = row ? { property: site.ga4Property, organicSessions: Number(row.metricValues[0].value) } : { property: site.ga4Property, status: "no rows" };
+      const totals = await request("https://analyticsdata.googleapis.com/v1beta/properties/" + site.ga4Property + ":runReport", {
+        dateRanges: [{ startDate: report.from, endDate: report.through }],
+        metrics: [{ name: "sessions" }, { name: "engagedSessions" }],
+      }, token);
+      if (totals.rows?.length) {
+        const [sessions, engaged] = totals.rows[0].metricValues;
+        report.ga4.totalSessions = Number(sessions.value);
+        report.ga4.engagedSessions = Number(engaged.value);
+      } else report.ga4.totalStatus = "no rows";
     } catch (error) { failures.push(error.message); }
   }
   return {report, failures};

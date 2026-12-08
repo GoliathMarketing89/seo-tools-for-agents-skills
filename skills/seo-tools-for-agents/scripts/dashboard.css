@@ -35,7 +35,7 @@ button,select{
   font:inherit
 }
 a:focus-visible,summary:focus-visible,button:focus-visible,select:focus-visible{
-  outline:3px solid #ec9d28;
+  outline:2px solid var(--blue);
   outline-offset:4px
 }
 .wrap{
@@ -189,17 +189,52 @@ button:disabled{
 }
 .sources{
   display:grid;
-  grid-template-columns:1.3fr 1fr;
+  grid-template-columns:repeat(2,minmax(0,1fr));
   gap:14px;
   margin:18px 0
 }
 .source{
+  display:flex;
+  flex-direction:column;
+  color:var(--ink);
+  text-decoration:none;
   background:#f2f6fb;
   border:1px solid #dae4ef;
   border-top:3px solid #3172bb;
   border-radius:8px;
   padding:16px
 }
+.source .context{
+  margin-top:4px;
+  font-size:.94rem;
+  color:var(--muted);
+}
+.source:hover{
+  text-decoration:none;
+  border-color:#6691bf;
+}
+.source.analytics:hover{border-color:#659588}
+.report-link{
+  margin-top:auto;
+  padding-top:18px;
+  color:var(--blue);
+  font-weight:600;
+  font-size:.9rem;
+}
+.source:hover .report-link{text-decoration:underline}
+.priority summary{font-size:1rem}
+.priority strong{margin-left:8px;color:var(--ink)}
+.priority p{margin:6px 0 0}
+.schedule{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.schedule h2{font-size:1.04rem}
+.schedule form{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-top:10px}
+.schedule label{display:grid;gap:5px}
+.schedule input{font:inherit;border:1px solid #b4c3d0;border-radius:6px;padding:7px}
+.schedule #schedule-feedback:not(:empty){flex-basis:100%;color:var(--blue)}
+.schedule #schedule-feedback:empty{display:none}
+.next-time{margin-top:5px}
+.workitem p{max-width:80ch}
+body[data-input="pointer"] select:focus{outline:none}
 .source.analytics{
   border-top-color:#257764;
   background:#f2f8f6
@@ -276,10 +311,15 @@ button:disabled{
   color:#714a11
 }
 select{
-  padding:7px;
+  appearance:none;
+  padding:8px 38px 8px 12px;
   border:1px solid #b4c3d0;
   border-radius:6px;
-  background:white;
+  background-color:white;
+  background-image:linear-gradient(45deg,transparent 50%,#50657a 50%),linear-gradient(135deg,#50657a 50%,transparent 50%);
+  background-position:calc(100% - 18px) 52%,calc(100% - 13px) 52%;
+  background-size:5px 5px;
+  background-repeat:no-repeat;
   color:var(--ink)
 }
 summary{

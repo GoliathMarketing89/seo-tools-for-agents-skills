@@ -1,4 +1,6 @@
 const filter = document.querySelector("#filter");
+document.addEventListener("pointerdown", () => { document.body.dataset.input = "pointer"; });
+document.addEventListener("keydown", () => { delete document.body.dataset.input; });
 document.querySelector('.focus a[href="#work"]')?.addEventListener("click", () => {
   filter.value = "all";
   filter.dispatchEvent(new Event("change"));
@@ -35,9 +37,7 @@ async function updateReport(button, file) {
     if (!response.ok) throw Error(await response.text());
     const next = new DOMParser().parseFromString(await response.text(), "text/html");
     const panel = document.querySelector("#analytics");
-    const expanded = panel.querySelector("details").open;
     panel.replaceChildren(...next.querySelector("#analytics").childNodes);
-    panel.querySelector("details").open = expanded;
     panel.querySelector("button").focus();
     document.querySelector("#feedback").textContent = file ? "Report imported." : "Analytics refreshed.";
   } catch (error) {
@@ -47,3 +47,27 @@ async function updateReport(button, file) {
     if (input) input.value = "";
   }
 }
+
+document.querySelector("#schedule").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.target;
+  const button = form.querySelector("button");
+  if (button.disabled) return;
+  const panel = document.querySelector("#schedule");
+  button.disabled = true;
+  panel.querySelector("#schedule-feedback").textContent = "Saving schedule…";
+  try {
+    const response = await fetch("schedule", {
+      method: "POST", headers: {"X-Workspace-Action":"schedule","Content-Type":"application/json"},
+      body: JSON.stringify(Object.fromEntries(new FormData(form))),
+    });
+    if (!response.ok) throw Error(await response.text());
+    const next = new DOMParser().parseFromString(await response.text(), "text/html");
+    panel.replaceChildren(...next.querySelector("#schedule").childNodes);
+    panel.querySelector("summary").focus();
+    panel.querySelector("#schedule-feedback").textContent = "Weekly schedule updated.";
+  } catch (error) {
+    button.disabled = false;
+    panel.querySelector("#schedule-feedback").textContent = error.message;
+  }
+});

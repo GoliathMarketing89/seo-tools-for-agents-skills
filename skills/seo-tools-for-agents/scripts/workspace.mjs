@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { dashboard } from "./dashboard.mjs";
 import { dashboardAddress, serveDashboard } from "./dashboard-server.mjs";
 import { googleReport } from "./google.mjs";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const [action, directory, ...args] = process.argv.slice(2);
 const root = resolve(directory || ".");
@@ -69,6 +70,10 @@ function validateEvidence(data, site) {
     for (const key of ["clicks","impressions"]) if (!validCount(data.gsc, key)) throw Error("Expected a nonnegative Search Console count.");
   }
   if (data.ga4 && (!/^\d+$/.test(String(site.ga4Property)) || String(data.ga4.property) !== String(site.ga4Property) || !validCount(data.ga4, "organicSessions"))) throw Error("Check the GA4 property and organic session count.");
+  if (data.gsc?.position !== undefined && (!Number.isFinite(data.gsc.position) || data.gsc.position < 0)) throw Error("Check the average search position.");
+  for (const count of [data.ga4?.totalSessions, data.ga4?.engagedSessions]) {
+    if (count !== undefined && (!Number.isSafeInteger(count) || count < 0)) throw Error("Check the site-wide session counts.");
+  }
 }
 
 function validCount(source, key) {
@@ -106,8 +111,7 @@ function dashboardHtml(site, mode = "snapshot") {
   const jobs = read("work.json");
   if (!Array.isArray(jobs) || jobs.some(job => !job || !["open","needs approval","done"].includes(job.status) || !job.action || !job.evidence)) throw Error("Each work.json entry needs status, action and evidence. See the workspace guide.");
   const schedule = existsSync(path("schedule.json")) ? read("schedule.json") : null;
-  return dashboard({site, mode, jobs, evidence, checks, schedule,
-    savedAt: evidence && statSync(path("evidence.json")).mtime.toISOString(), address: dashboardAddress(root)});
+  return dashboard({site, mode, jobs, evidence, checks, schedule, address: dashboardAddress(root)});
 }
 function render(site) {
   write("dashboard.html", dashboardHtml(site));
@@ -139,6 +143,17 @@ try {
       mode: () => read("site.json").googleAuth === "application-default" ? "google" : "import",
       html: mode => dashboardHtml(read("site.json"), mode),
       save: report => saveReport(report, read("site.json")),
+      schedule: ({day, at}) => {
+        if (process.platform !== "win32" || !existsSync(path("schedule.json"))) throw Error("No editable Windows schedule is available.");
+        const days = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+        if (!days.includes(day) || typeof at !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) throw Error("Choose a weekday and a valid local time.");
+        const script = fileURLToPath(new URL("./schedule.ps1", import.meta.url));
+        const shell = join(process.env.SystemRoot,"System32","WindowsPowerShell","v1.0","powershell.exe");
+        try {
+          execFileSync(shell, ["-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",script,"-Mode","Reschedule","-Workspace",root,"-Day",day,"-At",at,"-Node",process.execPath], {windowsHide:true,timeout:30000,stdio:"pipe"});
+        } catch { throw Error("Windows could not confirm the change. Check that the weekly task is enabled and try again."); }
+        render(read("site.json"));
+      },
       refresh: async () => {
         const selected = read("site.json");
         const {report, failures} = await googleReport(selected);

@@ -1,5 +1,5 @@
 param(
-  [Parameter(Mandatory)][ValidateSet('Install','Verify','Remove')][string]$Mode,
+  [Parameter(Mandatory)][ValidateSet('Install','Verify','Remove','Reschedule')][string]$Mode,
   [Parameter(Mandatory)][string]$Workspace,
   [DayOfWeek]$Day = 'Monday',
   [datetime]$At = '09:00',
@@ -20,8 +20,12 @@ function Save-Status {
   if ($info.NextRunTime -le (Get-Date)) { throw 'No future run returned by Windows Task Scheduler.' }
   $config = Get-Content -LiteralPath (Join-Path $folder 'site.json') -Raw | ConvertFrom-Json
   $scope = if ($config.googleAuth -eq 'application-default') { 'Public page and configured Google properties, using this Windows account.' } else { 'Public page only. Google figures retain the dates of the last agent import.' }
-  $payload = [ordered]@{name=$name;verifiedAt=[datetime]::UtcNow.ToString('o');nextRun=$info.NextRunTime.ToUniversalTime().ToString('o');scope=$scope} | ConvertTo-Json
   $file = Join-Path $folder 'schedule.json'
+  if ($Mode -eq 'Reschedule' -and (Test-Path -LiteralPath $file)) {
+    $prior = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+    if ($prior.scope) { $scope = $prior.scope }
+  }
+  $payload = [ordered]@{name=$name;verifiedAt=[datetime]::UtcNow.ToString('o');nextRun=$info.NextRunTime.ToUniversalTime().ToString('o');scope=$scope} | ConvertTo-Json
   $tmp = "$file.$([guid]::NewGuid()).tmp"
   [IO.File]::WriteAllText($tmp,$payload,[Text.UTF8Encoding]::new($false))
   Move-Item -LiteralPath $tmp -Destination $file -Force
@@ -37,6 +41,21 @@ if ($Mode -eq 'Install') {
   return
 }
 if (!$task) { throw "Schedule is not installed: $name" }
+if ($Mode -eq 'Reschedule') {
+  if ($task.State -eq 'Disabled' -or @($task.Triggers).Count -ne 1 -or
+      $task.Triggers[0].WeeksInterval -ne 1 -or $task.Triggers[0].DaysOfWeek -notin 1,2,4,8,16,32,64) {
+    throw 'Only an enabled, once-weekly workspace schedule can be edited here.'
+  }
+  $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $Day -At $At
+  Set-ScheduledTask -TaskName $name -TaskPath '\' -Trigger $trigger | Out-Null
+  $confirmed = (Get-ScheduledTask -TaskName $name -TaskPath '\').Triggers[0]
+  if ($confirmed.DaysOfWeek -ne (1 -shl [int]$Day) -or
+      ([datetime]$confirmed.StartBoundary).ToString('HH:mm') -ne $At.ToString('HH:mm')) {
+    throw 'Windows could not confirm the requested day and time.'
+  }
+  Save-Status
+  return
+}
 if ($Mode -eq 'Remove') {
   Unregister-ScheduledTask -TaskName $name -Confirm:$false
   $file = Join-Path $folder 'schedule.json'
