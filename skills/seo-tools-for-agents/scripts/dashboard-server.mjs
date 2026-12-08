@@ -34,7 +34,7 @@ export async function serveDashboard(folder, args, actions) {
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control","no-store");
     res.setHeader("X-Content-Type-Options","nosniff");
-    res.setHeader("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    res.setHeader("Content-Security-Policy","default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     const send = (code, text, type = "text/plain") => {
       res.writeHead(code, {"Content-Type":type + "; charset=utf-8"});
       res.end(text);

@@ -39,10 +39,11 @@ test('fresh setup imports scoped evidence, preserves decisions and rejects cross
   await run('init', folder, page, 'Replacement');
   await run('refresh', folder);
   const html = await readFile(join(folder,'dashboard.html'),'utf8');
-  for (const part of ['&lt;bookings&gt;', 'No check scheduled','Header observed','2025-01-28','>17<','Open traffic acquisition','Open search performance']) {
+  for (const part of ['Focus page','data:image/webp;base64,','No check scheduled','Header observed','2025-01-28','>17<','Open traffic acquisition','Open search performance']) {
     assert.ok(html.includes(part), part);
   }
-  assert.doesNotMatch(html,/Report details|Page responded|Check the exact page/);
+  assert.doesNotMatch(html,/Report details|Page responded|Check the exact page|class="intro"|class="priority"/);
+  assert.equal(JSON.parse(await readFile(join(folder,'site.json'))).goal,'Increase <bookings>');
   const checkFiles = await readdir(join(folder,'checks'));
   assert.match(await readFile(join(folder,'checks',checkFiles[0]),'utf8'), /noindex/);
   assert.equal((await readdir(join(folder,'checks'))).length,2);

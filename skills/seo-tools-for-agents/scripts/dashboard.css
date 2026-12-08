@@ -44,91 +44,45 @@ a:focus-visible,summary:focus-visible,button:focus-visible,select:focus-visible{
   margin:auto
 }
 .mast{
-  background:var(--nav);
-  color:white
+  background:white;
+  border-bottom:1px solid var(--line);
+}
+.bar,.identity,.bar nav{
+  display:flex;
+  align-items:center;
 }
 .bar{
-  display:flex;
   justify-content:space-between;
-  align-items:center;
-  padding-block:14px;
-  border-bottom:1px solid #ffffff30;
-  gap:12px
+  flex-wrap:wrap;
+  gap:8px 24px;
+  padding-block:12px;
 }
-.wordmark{
-  display:flex;
-  align-items:center;
-  gap:10px;
-  font-size:.94rem;
-  font-weight:650
-}
-.mark{
-  display:grid;
-  place-items:center;
-  width:25px;
-  height:25px;
-  border:1px solid #a6c6ec;
-  border-radius:7px;
-  font:bold 18px/1 monospace;
-  color:#c5e4ff
-}
-.bar nav{
-  display:flex;
-  gap:20px
-}
-.bar a{
-  color:white;
-  text-decoration:none;
-  padding:6px 0;
-  font-size:.87rem
-}
-.bar a:hover{
-  text-decoration:underline
-}
-.intro{
-  padding-block:clamp(25px,4vw,46px)
-}
+.identity{gap:12px;min-width:0;max-width:100%}
+.identity img{object-fit:contain;flex:none}
+.identity h1{font-size:1.16rem;line-height:1.25;letter-spacing:-.025em}
+.page-context{font-size:.84rem;color:var(--muted)}
+.page-context a{margin-left:3px}
+.bar nav{gap:18px}
+.bar nav a{padding:5px 0;color:var(--ink);font-size:.87rem;text-decoration:none}
+.bar nav a:hover,.bar nav a:focus-visible{text-decoration:underline;color:var(--blue)}
 h1,h2,h3,p{
   margin:0
 }
 h1,h2,h3,.url,li,p{
   overflow-wrap:anywhere
 }
-h1{
-  font-size:clamp(1.75rem,4.6vw,3.45rem);
-  line-height:1.12;
-  letter-spacing:-.045em
-}
-.intro p{
-  color:#c8dced;
-  margin-top:10px
-}
 .body{
   padding-block:24px 48px;
   display:grid;
   gap:18px
 }
-.panel,.focus{
+.panel{
   background:white;
   border:1px solid var(--line);
   border-radius:14px;
   padding:clamp(18px,3vw,28px)
 }
-.focus{
-  border-left:5px solid var(--blue);
-  display:grid;
-  gap:5px
-}
-.label{
-  color:var(--blue);
-  font-size:.76rem;
-  letter-spacing:.075em;
-  text-transform:uppercase;
-  font-weight:750
-}
-.focus h2{
-  font-size:clamp(1.2rem,2.4vw,1.55rem)
-}
+
 h2{
   font-size:1.35rem;
   line-height:1.25;
@@ -136,10 +90,6 @@ h2{
 }
 h3{
   font-size:1rem
-}
-.focus a{
-  width:fit-content;
-  font-size:.9rem
 }
 .head{
   display:flex;
@@ -222,9 +172,6 @@ button:disabled{
   font-size:.9rem;
 }
 .source:hover .report-link{text-decoration:underline}
-.priority summary{font-size:1rem}
-.priority strong{margin-left:8px;color:var(--ink)}
-.priority p{margin:6px 0 0}
 .schedule{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .schedule h2{font-size:1.04rem}
 .schedule form{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-top:10px}
@@ -234,7 +181,6 @@ button:disabled{
 .schedule #schedule-feedback:empty{display:none}
 .next-time{margin-top:5px}
 .workitem p{max-width:80ch}
-.focus .btn{color:white;text-decoration:none;margin-top:8px}
 .next-step{margin-top:12px}
 .task-actions,.handoff{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .task-actions,.outcome,.event-results:not(:empty),.handoff:only-of-type{margin-top:12px}
@@ -403,14 +349,6 @@ footer{
   }
 }
 @media(max-width:420px){
-  .bar{
-    align-items:flex-start;
-    flex-direction:column;
-    gap:1px
-  }
-  .intro{
-    padding-block:22px
-  }
   .source{
     padding:13px
   }

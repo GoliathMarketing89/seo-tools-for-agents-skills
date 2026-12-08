@@ -3,6 +3,7 @@ import { queueRevision } from "./work-queue.mjs";
 
 const css = readFileSync(new URL("./dashboard.css", import.meta.url), "utf8");
 const client = readFileSync(new URL("./dashboard-client.js", import.meta.url), "utf8");
+const logo = readFileSync(new URL("./stfa-mark.webp", import.meta.url)).toString("base64");
 const esc = value => String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function time(value, dayOnly = false) {
   const date = new Date(value);
@@ -11,19 +12,27 @@ function time(value, dayOnly = false) {
   return `<time datetime="${esc(value)}">${esc(date.toLocaleString("en-US",opts))}</time>`;
 }
 const metric = (label, value) => `<div class="metric"><strong>${value == null ? "—" : esc(value.toLocaleString("en-US"))}</strong><span>${label}</span></div>`;
+function searchReport(site, evidence, query) {
+  const url = new URL("https://search.google.com/search-console/performance/search-analytics");
+  if (site.searchConsoleProperty) url.searchParams.set("resource_id", site.searchConsoleProperty);
+  if (query) {
+    url.searchParams.set("query", "!" + query);
+    url.searchParams.set("breakdown", "page");
+  } else url.searchParams.set("page", "!" + site.page);
+  if (evidence) {
+    url.searchParams.set("start_date", evidence.from.replaceAll("-", ""));
+    url.searchParams.set("end_date", evidence.through.replaceAll("-", ""));
+  }
+  return url.href;
+}
 function reportCards(site, evidence) {
   const {gsc, ga4} = evidence || {};
   const page = new URL(site.page);
   const homepage = page.pathname === "/" && !page.search;
-  const search = new URL("https://search.google.com/search-console/performance/search-analytics");
-  if (site.searchConsoleProperty) search.searchParams.set("resource_id", site.searchConsoleProperty);
-  search.searchParams.set("page", "!" + page.href);
   const params = new URLSearchParams({r:"lifecycle-traffic-acquisition-v2",collectionId:"life-cycle"});
   if (evidence) {
     const from = evidence.from.replaceAll("-", "");
     const through = evidence.through.replaceAll("-", "");
-    search.searchParams.set("start_date", from);
-    search.searchParams.set("end_date", through);
     params.set("params", "_u.date00=" + from + "&_u.date01=" + through);
   }
   const analyticsUrl = site.ga4Property ? "https://analytics.google.com/analytics/web/#/p" + encodeURIComponent(site.ga4Property) + "/reports/explorer?" + params : "https://analytics.google.com/";
@@ -36,7 +45,7 @@ function reportCards(site, evidence) {
   if (ga4?.organicSessions != null) traffic.push(metric("Organic search sessions",ga4.organicSessions));
   const trafficNote = !ga4 ? "Waiting for a traffic report." : ga4.totalStatus === "no rows" ? "No sessions reported across the site for this period." : ga4.status === "no rows" ? "No organic search sessions reported for this period." : "";
   return `<div class="sources">
-    <a class="source" href="${esc(search.href)}" target="_blank" rel="noopener noreferrer">
+    <a class="source" href="${esc(searchReport(site,evidence))}" target="_blank" rel="noopener noreferrer">
       <h3>Google Search Console</h3><p class="context">${homepage ? "Homepage" : "Page"} · ${esc(page.host + page.pathname + page.search)}</p>
       <div class="metrics">${metric("Impressions",gsc?.impressions)}${metric("Clicks",gsc?.clicks)}</div>
       <p class="note">${esc(searchNote)}</p><span class="report-link">Open search performance ↗</span>
@@ -70,7 +79,7 @@ function codexHandoff(prompt) {
     <textarea hidden readonly aria-label="Task for Codex">${esc(prompt)}</textarea><span class="note" role="status"></span></div>`;
 }
 
-function workItem(job, index, {site, evidence, mode, address, current}, revision) {
+function workItem(job, index, {site, evidence, mode, address}, revision) {
   const id = "task-" + index;
   const active = job.status !== "done";
   const eventsJob = job.check === "ga4-events" && site.ga4Property;
@@ -82,26 +91,26 @@ function workItem(job, index, {site, evidence, mode, address, current}, revision
     "Goal: " + site.goal, "Task: " + job.action, "Existing evidence: " + job.evidence,
     ...((job.findings || []).slice(-3).map(f => "Recorded finding: " + f.text)),
     "Next step: " + next, job.recheck && "Verify: " + job.recheck,
-    eventsJob && "Use the existing GA4 connection for property " + site.ga4Property + ". Compare event names and dates with the completion path and saved check. If a controlled test falls outside the reporting window, use Realtime or record when to recheck.",
+    eventsJob && "Use the existing GA4 connection for property " + site.ga4Property + ". Check whether the event measures the business outcome named in this task. Record the relevant date range and count.",
     "Run the available read-only checks yourself. Record the dated finding against this task in work.json, preserve other entries, and render the dashboard. Mark it done only when you have evidence. Queue the next concrete action if work remains; ask before making a tracking or site change.",
   ].filter(Boolean).join("\n");
   const events = evidence?.ga4?.events;
   const report = eventsJob ? `<div class="event-results" aria-live="polite">${Array.isArray(events) ? `<p><b>GA4 events</b> · ${time(evidence.from,true)} – ${time(evidence.through,true)}</p>
     ${events.length ? `<table><thead><tr><th>Event</th><th>Count</th></tr></thead><tbody>${events.map(e=>`<tr><td>${esc(e.name)}</td><td>${esc(e.count.toLocaleString())}</td></tr>`).join("")}</tbody></table>` : "<p>No events reported in this window.</p>"}${events.length === 100 ? "<p>Showing the 100 most frequent events.</p>" : ""}` : ""}</div>` : "";
   const source = eventsJob ? `<a href="https://analytics.google.com/analytics/web/#/p${esc(encodeURIComponent(site.ga4Property))}/reports/explorer?r=top-events" target="_blank" rel="noopener noreferrer">Open GA4 Events ↗</a>` : "";
-  const localCheck = eventsJob && current ? `<details><summary>Inspect the latest local page check</summary><p>${time(current.at)} · ${esc(current.observed)}</p><p>This records a page check on this computer. To verify first-time setup, trace a new run and check for the corresponding event in <a href="https://analytics.google.com/analytics/web/#/p${esc(encodeURIComponent(site.ga4Property))}/realtime/overview" target="_blank" rel="noopener noreferrer">GA4 Realtime ↗</a>.</p></details>` : "";
   const form = mode === "snapshot" ? `<a href="${esc(address)}#${id}">Record a finding in the live dashboard →</a>` :
     `<details class="outcome"><summary>Record a finding</summary><form data-index="${index}" data-revision="${revision}">
     <label>What did you find?<textarea name="finding" required maxlength="2000" rows="2"></textarea></label>
     <label>Task status<select name="status"><option value="open">Keep open</option><option value="needs approval"${job.status === "needs approval" ? " selected" : ""}>Needs approval</option><option value="done">Mark complete</option></select></label>
     <label>Next task (optional)<input name="nextTask" maxlength="240"></label>
     <button type="submit">Save finding</button><p role="status"></p></form></details>`;
-  const action = canRead ? '<button type="button" data-events>Check GA4 events</button>' : "";
+  const comparison = job.query && site.searchConsoleProperty ? `<a class="btn" href="${esc(searchReport(site,evidence,job.query))}" target="_blank" rel="noopener noreferrer">Compare pages in Search Console ↗</a>` : "";
+  const action = canRead ? '<button type="button" data-events>Check GA4 events</button>' : comparison;
   return `<article id="${id}" class="workitem" data-status="${esc(job.status)}">
     <span class="badge ${job.status === "done" ? "done" : job.status === "needs approval" ? "approval" : ""}">${esc({"open":"Open","needs approval":"Needs approval","done":"Done"}[job.status])}</span>
     <h3>${esc(job.action)}</h3><p>${esc(job.evidence)}</p>${findings}
     ${active ? `<p class="next-step"><b>Next step</b> · ${esc(next)}</p><div class="task-actions">${action}${codexHandoff(prompt)}${source}</div>
-    <p class="task-feedback note" role="status"></p>${report}${localCheck}${form}` : (job.recheck ? `<p class="note"><b>Follow-up</b> · ${esc(job.recheck)}</p>` : "")}</article>`;
+    <p class="task-feedback note" role="status"></p>${report}${form}` : (job.recheck ? `<p class="note"><b>Follow-up</b> · ${esc(job.recheck)}</p>` : "")}</article>`;
 }
 
 export function dashboard({site, evidence, jobs, checks, schedule, mode, address}) {
@@ -114,16 +123,15 @@ export function dashboard({site, evidence, jobs, checks, schedule, mode, address
   jobs = [...jobs].sort((a,b) => priority[a.status] - priority[b.status]);
   const ready = jobs.find(job => job.status !== "done");
   const failedPage = current && (current.status == null || current.status >= 400);
-  const focus = failedPage ? "The last check could not open " + pageName : ready?.action;
 
   const period = evidence ? time(evidence.from,true) + " – " + time(evidence.through,true) : "Waiting for the first Google report";
-  const entries = jobs.map(job => workItem(job, original.indexOf(job), {site,evidence,mode,address,current}, revision)).join("");
+  const entries = jobs.map(job => workItem(job, original.indexOf(job), {site,evidence,mode,address}, revision)).join("");
   const nextPrompt = "Choose and run the next SEO check for " + site.page + " toward this goal: " + site.goal + ". Read the local work queue and recent search evidence, avoid repeating completed checks, and save a dated finding and next action in work.json. Render the dashboard.";
   const buttons = mode === "snapshot" ? `<a class="btn" href="${esc(address)}#analytics">Open live analytics →</a>` : mode === "import" ? '<button id="import-report" type="button">Import agent report</button><input id="report" hidden type="file" accept=".json,application/json">' : '<button id="refresh" type="button"><span aria-hidden="true">↻</span> Refresh analytics</button>';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SEO workspace · ${esc(new URL(site.page).hostname)}</title><style>${css}</style></head><body data-mode="${esc(mode)}">
-  <header class="mast"><div class="wrap"><div class="bar"><span class="wordmark"><span aria-hidden="true" class="mark">↗</span>SEO Tools for Agents</span><nav aria-label="Workspace"><a href="#analytics">Analytics</a><a href="#work">Work queue</a><a href="#schedule">Schedule</a></nav></div><div class="intro"><h1>${esc(new URL(site.page).hostname)}</h1><p>${esc(site.goal)}</p></div></div></header>
-  <main class="wrap body"><details class="priority" id="page"><summary>Priority page <strong>${esc(pageName)}</strong></summary><p>The main page we’re working on is <a href="${esc(site.page)}">${esc(site.page)}</a>.</p></details>
-  ${focus ? `<section class="focus"><span class="label">${ready?.status === "needs approval" && !failedPage ? "Your approval is needed" : "Next action"}</span><h2>${esc(focus)}</h2>${failedPage ? '<a href="#page">View page →</a>' : `<a class="btn" data-start href="#task-${original.indexOf(ready)}">${ready.check === "ga4-events" && site.ga4Property && ["connector","google"].includes(mode) ? "Check GA4 events" : "Start this task"} →</a>`}</section>` : ""}
+  <header class="mast"><div class="wrap bar"><div class="identity"><img width="34" height="34" src="data:image/webp;base64,${logo}" alt="SEO Tools for Agents"><div><h1>${esc(site.companyName || page.hostname)}</h1><p class="page-context">Focus page <a href="${esc(site.page)}" target="_blank" rel="noopener noreferrer">${esc(pageName)} ↗</a></p></div></div><nav aria-label="Workspace"><a href="#analytics">Analytics</a><a href="#work">Work queue</a><a href="#schedule">Schedule</a></nav></div></header>
+  <main class="wrap body">
+  ${failedPage ? `<p class="tip">The last check couldn’t open <a href="${esc(site.page)}">${esc(pageName)}</a>.</p>` : ""}
   <section class="panel" id="analytics"><div class="head"><div><h2>Search performance</h2><p class="sub">${period}</p></div><div class="controls">${buttons}</div></div><div id="feedback" role="status" aria-live="polite"></div>
   ${mode === "snapshot" ? `<details><summary>How to refresh this snapshot</summary><p>Open the live dashboard on this computer to update analytics. If it is closed, ask your agent to start it with the project’s Google connection.</p></details>` : ""}
   ${reportCards(site, evidence)}

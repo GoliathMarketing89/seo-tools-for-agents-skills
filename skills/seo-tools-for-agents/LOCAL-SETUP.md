@@ -8,6 +8,8 @@ Read the website and existing project brief. Reuse known information. Confirm wh
 
 ## Build and populate the dashboard
 
+The header identifies the client by domain. Set `companyName` in the private `site.json` when the client has a preferred display name. The focus page links directly to the selected URL.
+
 Use Node.js 22 or later. Keep this skill and its scripts installed at a stable path. Resolve `scripts/workspace.mjs` relative to this guide. Create one private subfolder per client within the owner's project. The commands below use that script and a new folder named `seo-workspace`. Replace the example URL and goal.
 
     node workspace.mjs init seo-workspace https://example.com/service "Increase bookings for this service"
@@ -34,6 +36,8 @@ Set the confirmed identifiers in the generated `site.json` fields `searchConsole
 For unattended Google refreshes, use a local authorized-user Google Application Default Credentials file with read-only Search Console and Analytics scopes and enabled APIs. Set `googleAuth` to `application-default` in site.json and run refresh under the same user that will run the schedule. The runner reads the standard gcloud ADC location or GOOGLE_APPLICATION_CREDENTIALS. It requests a rolling 28-day window ending four days ago. Keep credentials outside the project. An agent-only connector does not grant these credentials to a desktop scheduler. In agent-import mode the public check refreshes and the Google figures keep their reporting dates until a new import.
 
 ## Finish a job and remember the decision
+
+Choose a search question the owner can act on. Look for a relevant query gaining impressions, a landing page losing clicks or a valuable page missing from the index. For a query appearing on multiple URLs, add the exact search term as `query` on the task so the owner can compare the pages in Search Console. Use a task about GA4 events when the owner wants to measure a specific business conversion. Completing an agent check is routine workspace activity.
 
 Use the available evidence to choose the first job. If Google cannot index the most important service page, investigate indexing. If relevant customers already reach the page and bookings cannot be measured, verify booking tracking. If the owner is considering a new service and market data could change the decision, try their existing provider first. Obtain approval for a quoted paid lookup. Start with the [provider comparison](https://seotoolsforagents.com/compare/seo-data-providers).
 

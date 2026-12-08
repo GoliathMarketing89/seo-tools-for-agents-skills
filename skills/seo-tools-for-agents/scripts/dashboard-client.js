@@ -1,14 +1,6 @@
 const filter = document.querySelector("#filter");
 document.addEventListener("pointerdown", () => { document.body.dataset.input = "pointer"; });
 document.addEventListener("keydown", () => { delete document.body.dataset.input; });
-document.querySelector("[data-start]")?.addEventListener("click", event => {
-  filter.value = "all";
-  filter.dispatchEvent(new Event("change"));
-  const task = document.querySelector(event.currentTarget.hash);
-  const run = task?.querySelector("[data-events]");
-  if (run) run.click();
-  else task?.querySelector("[data-copy]")?.focus({preventScroll:true});
-});
 filter.addEventListener("change", () => {
   const items = [...document.querySelectorAll(".workitem")];
   for (const item of items) item.hidden = filter.value !== "all" && filter.value !== item.dataset.status;
