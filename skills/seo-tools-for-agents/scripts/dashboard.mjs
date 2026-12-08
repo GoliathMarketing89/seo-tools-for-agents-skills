@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { queueRevision } from "./work-queue.mjs";
+import { queueRevision, taskSkill } from "./work-queue.mjs";
 
 const css = readFileSync(new URL("./dashboard.css", import.meta.url), "utf8");
 const client = readFileSync(new URL("./dashboard-client.js", import.meta.url), "utf8");
@@ -86,8 +86,12 @@ function workItem(job, index, {site, evidence, mode, address}, revision) {
   const canRead = eventsJob && (mode === "connector" || mode === "google");
   const next = job.nextStep || job.recheck || "Use the project’s connected tools to check the evidence for this task.";
   const findings = (job.findings || []).map(f => `<p class="note"><b>Finding · ${time(f.at)}</b><br>${esc(f.text)}</p>`).join("");
+  const skill = taskSkill(job);
   const prompt = [
     "Continue the SEO work in my local project for " + site.page + ".",
+    skill === "seo-tools-for-agents"
+      ? "Use the installed seo-tools-for-agents onboarding skill’s job table to choose and run the specialist for this task. Reuse this workspace."
+      : "Open and follow the installed " + skill + " skill from SEO Tools for Agents for this task.",
     "Goal: " + site.goal, "Task: " + job.action, "Existing evidence: " + job.evidence,
     ...((job.findings || []).slice(-3).map(f => "Recorded finding: " + f.text)),
     "Next step: " + next, job.recheck && "Verify: " + job.recheck,
@@ -126,14 +130,14 @@ export function dashboard({site, evidence, jobs, checks, schedule, mode, address
 
   const period = evidence ? time(evidence.from,true) + " – " + time(evidence.through,true) : "Waiting for the first Google report";
   const entries = jobs.map(job => workItem(job, original.indexOf(job), {site,evidence,mode,address}, revision)).join("");
-  const nextPrompt = "Choose and run the next SEO check for " + site.page + " toward this goal: " + site.goal + ". Read the local work queue and recent search evidence, avoid repeating completed checks, and save a dated finding and next action in work.json. Render the dashboard.";
+  const nextPrompt = "Use the installed seo-tools-for-agents skill’s job table to choose and run the next specialist check for " + site.page + " toward this goal: " + site.goal + ". Read the existing work queue and recent search evidence, avoid repeating completed checks, and save the selected skill, dated finding and next action in work.json. Render the dashboard.";
   const buttons = mode === "snapshot" ? `<a class="btn" href="${esc(address)}#analytics">Open live analytics →</a>` : mode === "import" ? '<button id="import-report" type="button">Import agent report</button><input id="report" hidden type="file" accept=".json,application/json">' : '<button id="refresh" type="button"><span aria-hidden="true">↻</span> Refresh analytics</button>';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SEO workspace · ${esc(new URL(site.page).hostname)}</title><style>${css}</style></head><body data-mode="${esc(mode)}">
   <header class="mast"><div class="wrap bar"><div class="identity"><img width="34" height="34" src="data:image/webp;base64,${logo}" alt="SEO Tools for Agents"><div><h1>${esc(site.companyName || page.hostname)}</h1><p class="page-context">Focus page <a href="${esc(site.page)}" target="_blank" rel="noopener noreferrer">${esc(pageName)} ↗</a></p></div></div><nav aria-label="Workspace"><a href="#analytics">Analytics</a><a href="#work">Work queue</a><a href="#schedule">Schedule</a></nav></div></header>
   <main class="wrap body">
   ${failedPage ? `<p class="tip">The last check couldn’t open <a href="${esc(site.page)}">${esc(pageName)}</a>.</p>` : ""}
   <section class="panel" id="analytics"><div class="head"><div><h2>Search performance</h2><p class="sub">${period}</p></div><div class="controls">${buttons}</div></div><div id="feedback" role="status" aria-live="polite"></div>
-  ${mode === "snapshot" ? `<details><summary>How to refresh this snapshot</summary><p>Open the live dashboard on this computer to update analytics. If it is closed, ask your agent to start it with the project’s Google connection.</p></details>` : ""}
+  ${mode === "snapshot" ? `<details><summary>How to refresh this snapshot</summary><p>Ask your agent to open the live dashboard for this project. You can review tasks there immediately. Connect Google or import a verified report to update the analytics figures.</p></details>` : ""}
   ${reportCards(site, evidence)}
   ${current?.googleError ? `<p class="tip">Last scheduled or page refresh reported a Google error · ${esc(current.googleError)}</p>` : ""}</section>
   <section class="panel" id="work"><div class="head"><div><h2>Work queue</h2><p class="sub">${jobs.filter(j=>j.status==="open").length} open · ${jobs.filter(j=>j.status==="needs approval").length} awaiting approval · ${jobs.filter(j=>j.status==="done").length} done</p></div>

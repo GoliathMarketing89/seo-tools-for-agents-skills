@@ -31,6 +31,8 @@ npx skills add <path-to-this-clone> --agent cursor --skill '*' --yes
 
 ## Run your first check
 
+Start with `seo-tools-for-agents` for each new client. It sets up that client’s workspace, then selects one of the five specialist skills based on the goal and evidence. A typical acquisition project moves from checking an important page to researching its queries, planning improvements, and measuring results. A question about ChatGPT citations goes straight to the AI visibility skill. On later visits, the dashboard’s **Copy task for Codex** prompt carries the work forward.
+
 For an ongoing system, tell your local agent: “Set up SEO for my site on this computer. Build my dashboard, verify my data, do the first job, and test the schedule we agree on.” The [local setup workflow](skills/seo-tools-for-agents/LOCAL-SETUP.md) includes the runnable dashboard and Windows scheduler. Your site evidence and decisions stay in your project.
 
 Start with one public page you manage. Paste this into the chat after selecting the onboarding skill.

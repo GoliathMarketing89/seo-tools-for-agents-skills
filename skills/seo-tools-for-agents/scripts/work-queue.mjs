@@ -1,5 +1,17 @@
 import { createHash } from "node:crypto";
 
+const specialists = new Set([
+  "seo-technical-audit", "seo-keyword-research", "seo-content-planning",
+  "seo-performance-report", "seo-ai-visibility",
+]);
+
+export function taskSkill(job) {
+  if (specialists.has(job.skill)) return job.skill;
+  if (job.check === "ga4-events") return "seo-performance-report";
+  if (job.query) return "seo-keyword-research";
+  return "seo-tools-for-agents";
+}
+
 export function queueRevision(jobs) {
   return createHash("sha256").update(JSON.stringify(jobs)).digest("hex");
 }

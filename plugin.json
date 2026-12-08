@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "seo-tools-for-agents",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Run SEO checks, research, and reports with the SEO data sources you choose.",
   "author": {
     "name": "Goliath Marketing"
@@ -22,7 +22,7 @@
         "privacyPolicyURL": "https://seotoolsforagents.com/privacy-policy",
         "termsOfServiceURL": "https://seotoolsforagents.com/terms",
         "defaultPrompt": [
-          "Check why this page is missing from Google and show me the evidence.",
+          "Use the seo-tools-for-agents onboarding skill to set up SEO for my website, build my local dashboard and run the first relevant specialist check.",
           "Research keywords for my website using my connected data source.",
           "Run my first weekly SEO report and show what changed."
         ],
