@@ -234,6 +234,23 @@ button:disabled{
 .schedule #schedule-feedback:empty{display:none}
 .next-time{margin-top:5px}
 .workitem p{max-width:80ch}
+.focus .btn{color:white;text-decoration:none;margin-top:8px}
+.next-step{margin-top:12px}
+.task-actions,.handoff{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.task-actions,.outcome,.event-results:not(:empty),.handoff:only-of-type{margin-top:12px}
+.secondary{background:white;color:var(--blue);border-color:#b4c3d0}
+.secondary:hover{background:#edf4fc}
+.task-actions a,.outcome summary{font-size:.92rem}
+.handoff textarea{flex-basis:100%;min-height:8em}
+.task-feedback:not(:empty){margin-top:12px}
+.event-results{max-height:20rem;overflow:auto}
+.event-results table{border-collapse:collapse;width:min(100%,36em)}
+.event-results th,.event-results td{text-align:left;padding:.4rem .6rem;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.event-results th:last-child,.event-results td:last-child{text-align:right}
+.outcome form{display:grid;gap:10px;max-width:38em;margin-top:8px}
+.outcome label{display:grid;gap:4px}
+.outcome textarea,.outcome input,.handoff textarea{font:inherit;color:var(--ink);border:1px solid #b4c3d0;border-radius:6px;padding:8px;width:100%}
+.outcome button{justify-self:start}
 body[data-input="pointer"] select:focus{outline:none}
 .source.analytics{
   border-top-color:#257764;

@@ -12,7 +12,7 @@ async function request(url, body, token) {
   return response.json();
 }
 
-export async function googleReport(site) {
+export async function googleReport(site, {includeEvents = false} = {}) {
   const gcloud = process.env.CLOUDSDK_CONFIG || (process.platform === "win32"
     ? join(process.env.APPDATA, "gcloud") : join(homedir(), ".config", "gcloud"));
   const credentials = JSON.parse(await readFile(process.env.GOOGLE_APPLICATION_CREDENTIALS || join(gcloud, "application_default_credentials.json"), "utf8"));
@@ -54,6 +54,16 @@ export async function googleReport(site) {
         report.ga4.totalSessions = Number(sessions.value);
         report.ga4.engagedSessions = Number(engaged.value);
       } else report.ga4.totalStatus = "no rows";
+      if (includeEvents) {
+        const events = await request("https://analyticsdata.googleapis.com/v1beta/properties/" + site.ga4Property + ":runReport", {
+          dateRanges: [{startDate:report.from, endDate:report.through}],
+          dimensions:[{name:"eventName"}], metrics:[{name:"eventCount"}],
+          orderBys:[{metric:{metricName:"eventCount"},desc:true}], limit:"100",
+        }, token);
+        report.ga4.events = (events.rows || []).map(row => ({
+          name:row.dimensionValues[0].value, count:Number(row.metricValues[0].value),
+        }));
+      }
     } catch (error) { failures.push(error.message); }
   }
   return {report, failures};

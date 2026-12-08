@@ -39,6 +39,10 @@ Use the available evidence to choose the first job. If Google cannot index the m
 
 Run the check yourself. Append a real entry to `work.json`, preserving existing entries. Each entry has `status` (open, needs approval or done), `action`, dated `evidence`, and optionally `recheck` (what to compare and when). Keep a completed check distinct from an unapplied fix. Run `node workspace.mjs render seo-workspace` and inspect the dashboard. On the next session, read site.json, work.json, the latest check and the evidence dates before choosing another job.
 
+Give each open task a concrete `nextStep` the owner or agent can carry out. For an event-measurement task set `check` to `ga4-events`. The connected dashboard can then fetch up to 100 event names and counts for the report dates. An import or custom connector can supply the same information in `ga4.events` as objects with `name` and `count`. Distinguish evidence that an event exists from a controlled test that verifies what triggers it.
+
+In the work queue, **Copy task for Codex** hands over the task and existing evidence. **Record a finding** saves a dated observation and the chosen status. The owner can add a follow-up task in the same step. Preserve saved findings when an agent edits the queue.
+
 ## Schedule and prove the next run
 
 The dashboard links directly to the selected page’s Search Console performance report and the site’s GA4 traffic acquisition report. For richer agent imports, request average position on the same page-filtered Search Console read. Fetch sessions and engaged sessions across all channels separately from organic sessions. Keep each source’s date range aligned. Older reports with only organic sessions still work.

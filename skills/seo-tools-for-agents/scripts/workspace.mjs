@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { dashboard } from "./dashboard.mjs";
+import { recordOutcome } from "./work-queue.mjs";
 import { dashboardAddress, serveDashboard } from "./dashboard-server.mjs";
 import { googleReport } from "./google.mjs";
 import { execFileSync } from "node:child_process";
@@ -71,6 +72,8 @@ function validateEvidence(data, site) {
   }
   if (data.ga4 && (!/^\d+$/.test(String(site.ga4Property)) || String(data.ga4.property) !== String(site.ga4Property) || !validCount(data.ga4, "organicSessions"))) throw Error("Check the GA4 property and organic session count.");
   if (data.gsc?.position !== undefined && (!Number.isFinite(data.gsc.position) || data.gsc.position < 0)) throw Error("Check the average search position.");
+  const events = data.ga4?.events;
+  if (events !== undefined && (!Array.isArray(events) || events.length > 100 || events.some(e => typeof e?.name !== "string" || !e.name.trim() || !Number.isSafeInteger(e.count) || e.count < 0))) throw Error("Check the GA4 event names and counts.");
   for (const count of [data.ga4?.totalSessions, data.ga4?.engagedSessions]) {
     if (count !== undefined && (!Number.isSafeInteger(count) || count < 0)) throw Error("Check the site-wide session counts.");
   }
@@ -80,6 +83,11 @@ function validCount(source, key) {
   return source.status === "no rows" ? source[key] === undefined : Number.isSafeInteger(source[key]) && source[key] >= 0;
 }
 
+function readGoogle(site) {
+  const includeEvents = read("work.json").some(job => job.check === "ga4-events" && job.status !== "done");
+  return googleReport(site, {includeEvents});
+}
+
 async function refresh(site) {
   let check;
   try { check = await pageCheck(site.page); }
@@ -87,7 +95,7 @@ async function refresh(site) {
   const problems = [];
   if (site.googleAuth === "application-default") {
     try {
-      const {report, failures} = await googleReport(site);
+      const {report, failures} = await readGoogle(site);
       problems.push(...failures);
       if (report.gsc || report.ga4) {
         validateEvidence(report, site);
@@ -143,6 +151,11 @@ try {
       mode: () => read("site.json").googleAuth === "application-default" ? "google" : "import",
       html: mode => dashboardHtml(read("site.json"), mode),
       save: report => saveReport(report, read("site.json")),
+      outcome: input => {
+        const jobs = recordOutcome(read("work.json"), input, now());
+        write("work.json", json(jobs));
+        render(read("site.json"));
+      },
       schedule: ({day, at}) => {
         if (process.platform !== "win32" || !existsSync(path("schedule.json"))) throw Error("No editable Windows schedule is available.");
         const days = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
@@ -156,7 +169,7 @@ try {
       },
       refresh: async () => {
         const selected = read("site.json");
-        const {report, failures} = await googleReport(selected);
+        const {report, failures} = await readGoogle(selected);
         if (failures.length) throw Error(failures.join(" "));
         saveReport(report, read("site.json"));
       },

@@ -45,13 +45,16 @@ export async function serveDashboard(folder, args, actions) {
       if (req.method === "GET" && req.url === address.pathname) return send(200,actions.html(mode),"text/html");
       const route = address.pathname + (mode === "import" ? "import" : "refresh");
       const scheduling = req.url === address.pathname + "schedule" && typeof actions.schedule === "function";
-      if ((!scheduling && req.url !== route) || req.method !== "POST") return send(404,"Unknown workspace action.");
-      if (req.headers.origin !== address.origin || req.headers["x-workspace-action"] !== (scheduling ? "schedule" : "analytics"))
+      const saving = req.url === address.pathname + "outcome" && typeof actions.outcome === "function";
+      if ((!saving && !scheduling && req.url !== route) || req.method !== "POST") return send(404,"Unknown workspace action.");
+      const expected = saving ? "outcome" : scheduling ? "schedule" : "analytics";
+      if (req.headers.origin !== address.origin || req.headers["x-workspace-action"] !== expected)
         return send(403,"Refresh from the open local dashboard.");
       if (updating) return send(409,"A refresh is already running. Try again when it finishes.");
       updating = true;
       try {
-        if (scheduling) await actions.schedule(await uploadedReport(req));
+        if (saving) await actions.outcome(await uploadedReport(req));
+        else if (scheduling) await actions.schedule(await uploadedReport(req));
         else if (mode === "import") actions.save(await uploadedReport(req));
         else if (mode === "connector") {
           try { await execute(executable,parameters,{cwd:folder,windowsHide:true,timeout:150000}); }

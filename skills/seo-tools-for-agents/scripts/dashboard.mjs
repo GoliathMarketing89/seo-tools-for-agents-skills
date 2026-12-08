@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { queueRevision } from "./work-queue.mjs";
 
 const css = readFileSync(new URL("./dashboard.css", import.meta.url), "utf8");
 const client = readFileSync(new URL("./dashboard-client.js", import.meta.url), "utf8");
@@ -64,7 +65,48 @@ function scheduleCard(schedule, mode, address) {
     ${canEdit ? editor : ""}<p id="schedule-feedback" role="status"></p></section>`;
 }
 
+function codexHandoff(prompt) {
+  return `<div class="handoff"><button type="button" class="secondary" data-copy>Copy task for Codex</button>
+    <textarea hidden readonly aria-label="Task for Codex">${esc(prompt)}</textarea><span class="note" role="status"></span></div>`;
+}
+
+function workItem(job, index, {site, evidence, mode, address, current}, revision) {
+  const id = "task-" + index;
+  const active = job.status !== "done";
+  const eventsJob = job.check === "ga4-events" && site.ga4Property;
+  const canRead = eventsJob && (mode === "connector" || mode === "google");
+  const next = job.nextStep || job.recheck || "Use the project’s connected tools to check the evidence for this task.";
+  const findings = (job.findings || []).map(f => `<p class="note"><b>Finding · ${time(f.at)}</b><br>${esc(f.text)}</p>`).join("");
+  const prompt = [
+    "Continue the SEO work in my local project for " + site.page + ".",
+    "Goal: " + site.goal, "Task: " + job.action, "Existing evidence: " + job.evidence,
+    ...((job.findings || []).slice(-3).map(f => "Recorded finding: " + f.text)),
+    "Next step: " + next, job.recheck && "Verify: " + job.recheck,
+    eventsJob && "Use the existing GA4 connection for property " + site.ga4Property + ". Compare event names and dates with the completion path and saved check. If a controlled test falls outside the reporting window, use Realtime or record when to recheck.",
+    "Run the available read-only checks yourself. Record the dated finding against this task in work.json, preserve other entries, and render the dashboard. Mark it done only when you have evidence. Queue the next concrete action if work remains; ask before making a tracking or site change.",
+  ].filter(Boolean).join("\n");
+  const events = evidence?.ga4?.events;
+  const report = eventsJob ? `<div class="event-results" aria-live="polite">${Array.isArray(events) ? `<p><b>GA4 events</b> · ${time(evidence.from,true)} – ${time(evidence.through,true)}</p>
+    ${events.length ? `<table><thead><tr><th>Event</th><th>Count</th></tr></thead><tbody>${events.map(e=>`<tr><td>${esc(e.name)}</td><td>${esc(e.count.toLocaleString())}</td></tr>`).join("")}</tbody></table>` : "<p>No events reported in this window.</p>"}${events.length === 100 ? "<p>Showing the 100 most frequent events.</p>" : ""}` : ""}</div>` : "";
+  const source = eventsJob ? `<a href="https://analytics.google.com/analytics/web/#/p${esc(encodeURIComponent(site.ga4Property))}/reports/explorer?r=top-events" target="_blank" rel="noopener noreferrer">Open GA4 Events ↗</a>` : "";
+  const localCheck = eventsJob && current ? `<details><summary>Inspect the latest local page check</summary><p>${time(current.at)} · ${esc(current.observed)}</p><p>This records a page check on this computer. To verify first-time setup, trace a new run and check for the corresponding event in <a href="https://analytics.google.com/analytics/web/#/p${esc(encodeURIComponent(site.ga4Property))}/realtime/overview" target="_blank" rel="noopener noreferrer">GA4 Realtime ↗</a>.</p></details>` : "";
+  const form = mode === "snapshot" ? `<a href="${esc(address)}#${id}">Record a finding in the live dashboard →</a>` :
+    `<details class="outcome"><summary>Record a finding</summary><form data-index="${index}" data-revision="${revision}">
+    <label>What did you find?<textarea name="finding" required maxlength="2000" rows="2"></textarea></label>
+    <label>Task status<select name="status"><option value="open">Keep open</option><option value="needs approval"${job.status === "needs approval" ? " selected" : ""}>Needs approval</option><option value="done">Mark complete</option></select></label>
+    <label>Next task (optional)<input name="nextTask" maxlength="240"></label>
+    <button type="submit">Save finding</button><p role="status"></p></form></details>`;
+  const action = canRead ? '<button type="button" data-events>Check GA4 events</button>' : "";
+  return `<article id="${id}" class="workitem" data-status="${esc(job.status)}">
+    <span class="badge ${job.status === "done" ? "done" : job.status === "needs approval" ? "approval" : ""}">${esc({"open":"Open","needs approval":"Needs approval","done":"Done"}[job.status])}</span>
+    <h3>${esc(job.action)}</h3><p>${esc(job.evidence)}</p>${findings}
+    ${active ? `<p class="next-step"><b>Next step</b> · ${esc(next)}</p><div class="task-actions">${action}${codexHandoff(prompt)}${source}</div>
+    <p class="task-feedback note" role="status"></p>${report}${localCheck}${form}` : (job.recheck ? `<p class="note"><b>Follow-up</b> · ${esc(job.recheck)}</p>` : "")}</article>`;
+}
+
 export function dashboard({site, evidence, jobs, checks, schedule, mode, address}) {
+  const original = jobs;
+  const revision = queueRevision(jobs);
   const page = new URL(site.page);
   const pageName = page.pathname === "/" && !page.search ? "Homepage" : page.pathname + page.search;
   const current = checks[0];
@@ -73,20 +115,22 @@ export function dashboard({site, evidence, jobs, checks, schedule, mode, address
   const ready = jobs.find(job => job.status !== "done");
   const failedPage = current && (current.status == null || current.status >= 400);
   const focus = failedPage ? "The last check could not open " + pageName : ready?.action;
-  const focusLink = failedPage || !ready ? "#page" : "#work";
+
   const period = evidence ? time(evidence.from,true) + " – " + time(evidence.through,true) : "Waiting for the first Google report";
-  const entries = jobs.map(job => `<article class="workitem" data-status="${esc(job.status)}"><span class="badge ${job.status === "done" ? "done" : job.status === "needs approval" ? "approval" : ""}">${esc({"open":"Open","needs approval":"Needs approval","done":"Done"}[job.status])}</span><h3>${esc(job.action)}</h3><p>${esc(job.evidence)}</p>${job.recheck ? `<p class="note"><b>Follow-up</b> · ${esc(job.recheck)}</p>` : ""}</article>`).join("");
+  const entries = jobs.map(job => workItem(job, original.indexOf(job), {site,evidence,mode,address,current}, revision)).join("");
+  const nextPrompt = "Choose and run the next SEO check for " + site.page + " toward this goal: " + site.goal + ". Read the local work queue and recent search evidence, avoid repeating completed checks, and save a dated finding and next action in work.json. Render the dashboard.";
   const buttons = mode === "snapshot" ? `<a class="btn" href="${esc(address)}#analytics">Open live analytics →</a>` : mode === "import" ? '<button id="import-report" type="button">Import agent report</button><input id="report" hidden type="file" accept=".json,application/json">' : '<button id="refresh" type="button"><span aria-hidden="true">↻</span> Refresh analytics</button>';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SEO workspace · ${esc(new URL(site.page).hostname)}</title><style>${css}</style></head><body data-mode="${esc(mode)}">
   <header class="mast"><div class="wrap"><div class="bar"><span class="wordmark"><span aria-hidden="true" class="mark">↗</span>SEO Tools for Agents</span><nav aria-label="Workspace"><a href="#analytics">Analytics</a><a href="#work">Work queue</a><a href="#schedule">Schedule</a></nav></div><div class="intro"><h1>${esc(new URL(site.page).hostname)}</h1><p>${esc(site.goal)}</p></div></div></header>
   <main class="wrap body"><details class="priority" id="page"><summary>Priority page <strong>${esc(pageName)}</strong></summary><p>The main page we’re working on is <a href="${esc(site.page)}">${esc(site.page)}</a>.</p></details>
-  ${focus ? `<section class="focus"><span class="label">${ready?.status === "needs approval" && !failedPage ? "Your approval is needed" : "Next action"}</span><h2>${esc(focus)}</h2><a href="${focusLink}">${focusLink === "#work" ? "Review the evidence" : "View page"} →</a></section>` : ""}
+  ${focus ? `<section class="focus"><span class="label">${ready?.status === "needs approval" && !failedPage ? "Your approval is needed" : "Next action"}</span><h2>${esc(focus)}</h2>${failedPage ? '<a href="#page">View page →</a>' : `<a class="btn" data-start href="#task-${original.indexOf(ready)}">${ready.check === "ga4-events" && site.ga4Property && ["connector","google"].includes(mode) ? "Check GA4 events" : "Start this task"} →</a>`}</section>` : ""}
   <section class="panel" id="analytics"><div class="head"><div><h2>Search performance</h2><p class="sub">${period}</p></div><div class="controls">${buttons}</div></div><div id="feedback" role="status" aria-live="polite"></div>
   ${mode === "snapshot" ? `<details><summary>How to refresh this snapshot</summary><p>Open the live dashboard on this computer to update analytics. If it is closed, ask your agent to start it with the project’s Google connection.</p></details>` : ""}
   ${reportCards(site, evidence)}
   ${current?.googleError ? `<p class="tip">Last scheduled or page refresh reported a Google error · ${esc(current.googleError)}</p>` : ""}</section>
   <section class="panel" id="work"><div class="head"><div><h2>Work queue</h2><p class="sub">${jobs.filter(j=>j.status==="open").length} open · ${jobs.filter(j=>j.status==="needs approval").length} awaiting approval · ${jobs.filter(j=>j.status==="done").length} done</p></div>
   <select aria-label="Filter work by status" id="filter"><option value="all">All work</option><option value="open">Open</option><option value="needs approval">Needs approval</option><option value="done">Done</option></select></div>${entries}<p class="empty note" id="empty" ${jobs.length ? "hidden" : ""}>${jobs.length ? "No work matches this filter." : "Your agent can record its first finding and follow-up here."}</p></section>
+  ${!ready ? `<section class="panel"><h2>Choose the next SEO check</h2>${codexHandoff(nextPrompt)}</section>` : ""}
   ${scheduleCard(schedule, mode, address)}
   <footer>SEO Tools for Agents · Local workspace</footer></main><script>${client}</script></body></html>`;
 }
