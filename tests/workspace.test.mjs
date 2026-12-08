@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdtemp, readFile, writeFile, rm, readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const script = fileURLToPath(new URL('../skills/seo-tools-for-agents/scripts/workspace.mjs', import.meta.url));
+function run(...args) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(process.execPath, [script, ...args]);
+    let message = '';
+    p.stderr.on('data', s => { message += s; });
+    p.on('error', reject);
+    p.on('close', code => code ? reject(Error(message)) : resolve());
+  });
+}
+
+test('fresh setup imports scoped evidence, preserves decisions and rejects cross-site writes', async t => {
+  const tmp = await mkdtemp(join(tmpdir(), 'stfa-workspace-'));
+  t.after(() => rm(tmp, {recursive:true, force:true}));
+  const server = createServer((req,res) => { res.writeHead(200, {'X-Robots-Tag':'noindex'}); res.end('Fixture'); });
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  t.after(() => server.close());
+  const folder = join(tmp,'client');
+  const page = 'http://127.0.0.1:' + server.address().port + '/service';
+  await run('init', folder, page, 'Increase <bookings>');
+  await run('refresh', folder);
+  const site = JSON.parse(await readFile(join(folder,'site.json')));
+  site.searchConsoleProperty = page;
+  const report = { page, from:'2025-01-01', through:'2025-01-28', gsc:{ property:page, clicks:0, impressions:17 } };
+  await writeFile(join(folder,'site.json'), JSON.stringify(site));
+  const payload = join(tmp,'report.json');
+  await writeFile(payload, JSON.stringify(report));
+  await run('import', folder, payload);
+  await writeFile(join(folder,'work.json'), JSON.stringify([{status:'done',action:'Inspect indexing directive',evidence:'Header observed',recheck:'Confirm owner intent'}]));
+  await run('init', folder, page, 'Replacement');
+  await run('refresh', folder);
+  const html = await readFile(join(folder,'dashboard.html'),'utf8');
+  for (const part of ['&lt;bookings&gt;', 'No schedule has been verified','Header observed','noindex','2025-01-28','>17<']) {
+    assert.ok(html.includes(part), part);
+  }
+  assert.equal((await readdir(join(folder,'checks'))).length,2);
+  await assert.rejects(run('init',folder,page+'other','Other'));
+  await writeFile(payload, JSON.stringify({...report,page:page+'other'}));
+  await assert.rejects(run('import',folder,payload));
+  await writeFile(payload, JSON.stringify({...report,gsc:{...report.gsc,property:'sc-domain:another.test'}}));
+  await assert.rejects(run('import',folder,payload));
+  assert.deepEqual(JSON.parse(await readFile(join(folder,'evidence.json'))),report);
+});

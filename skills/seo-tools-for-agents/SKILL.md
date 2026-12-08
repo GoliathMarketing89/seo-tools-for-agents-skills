@@ -5,6 +5,8 @@ description: Set up one website for SEO and run a first evidence-based check. Us
 
 # SEO Tools for Agents
 
+For “set up SEO for my website” or ongoing work, follow [Set up SEO on this computer](LOCAL-SETUP.md). Build the local dashboard, verify the data, complete one job and exercise the approved schedule. Use the following checks for a specific one-off task.
+
 1. Reuse the website and goal the user gave you. Read any existing project brief or product-marketing context before asking questions. Establish one audience, market, and business outcome when relevant. Ask for the domain if it is missing.
 2. Pick the job below and open its installed skill. If the skill is unavailable, read the public playbook and find a narrower workflow in the [SEO Tools for Agents directory](https://seotoolsforagents.com/workflows). With the directory MCP connected, call search and fetch for the job.
 3. Try the first check in this chat. Use the user's chosen authorized provider if it can answer the question. Verify the site, property, market, and data scope. Use a public observation while access is pending. For a site with no stated goal, inspect one business-critical public page and verify its exact URL in Search Console if available.

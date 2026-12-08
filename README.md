@@ -31,6 +31,8 @@ npx skills add <path-to-this-clone> --agent cursor --skill '*' --yes
 
 ## Run your first check
 
+For an ongoing system, tell your local agent: “Set up SEO for my site on this computer. Build my dashboard, verify my data, do the first job, and test the schedule we agree on.” The [local setup workflow](skills/seo-tools-for-agents/LOCAL-SETUP.md) includes the runnable dashboard and Windows scheduler. Your site evidence and decisions stay in your project.
+
 Start with one public page you manage. Paste this into the chat after selecting the onboarding skill.
 
 > Run a read-only SEO check for [exact URL]. Check whether the page loads, what canonical and indexing instructions it declares, and whether Google has indexed it if Search Console is connected. Report the exact URL, what you verified, the source, the date, and one next check. If private data is unavailable, run the public checks you can and leave the index verdict unknown. Ask before changing the site.
