@@ -13,7 +13,11 @@ Use Node.js 22 or later. Keep this skill and its scripts installed at a stable p
     node workspace.mjs init seo-workspace https://example.com/service "Increase bookings for this service"
     node workspace.mjs refresh seo-workspace
 
-Open the generated `dashboard.html` locally. It requires no server. The refresh records a GET of the priority page, its final URL, HTTP response and any X-Robots-Tag. URL Inspection is a separate source for Google's index verdict. Re-running init for the same page preserves saved work. Keep this private folder out of source control and cloud publishing.
+Open the generated `dashboard.html` for an offline snapshot. For everyday use, start `node workspace.mjs serve seo-workspace` and give the owner the printed local link. Keep the process open while using the dashboard. The analytics panel separates exact-page search impressions and clicks from site-wide organic sessions. Use the work filter to review open jobs, decisions awaiting approval and completed checks.
+
+With Google Application Default Credentials configured below, **Refresh analytics** reads Google directly and saves the report locally. With chat-only access, have the agent run the property reads and use **Import agent report** to select its verified JSON. If the owner already has a trusted local connector that fetches current data and imports it into this workspace, start the dashboard with `node workspace.mjs serve seo-workspace --connector "/absolute/path/to/runtime" "/absolute/path/to/adapter" [fixed arguments]`. Use an adapter chosen by the local operator that exits successfully only after validating and saving the report. Keep credentials in the connector. Exercise the button and hand the owner a repeatable launch command or shortcut.
+
+The separate CLI refresh records a GET of the priority page, its final URL, HTTP response and any X-Robots-Tag. Use URL Inspection for Google's index verdict. Re-running init for the same page preserves saved work. Keep the private workspace out of source control and cloud publishing.
 
 Verify the exact Search Console property with a read. Scope performance to the exact page, finalized Web results and a complete reporting window. Verify the selected GA4 property belongs to the business before using site-wide Organic Search sessions. Check the owner's named booking, order or inquiry event separately. Record an unverified conversion as a tracking job. Use the [setup guide](https://seotoolsforagents.com/guides/codex-seo-setup) for missing connections and resume the read after consent.
 
