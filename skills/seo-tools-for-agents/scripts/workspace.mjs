@@ -195,7 +195,8 @@ function dashboardHtml(site, mode = "snapshot") {
     catch { custom = null; }
   }
   return dashboard({site, mode, jobs, evidence, previous:comparison(evidence,site), custom, checks, schedule,
-    tracking:trackingFor(site), savedEdits:editResults(site), address:dashboardAddress(root)});
+    tracking:trackingFor(site), savedEdits:editResults(site), address:dashboardAddress(root),
+    monitoring:existsSync(path("monitoring.json")) ? read("monitoring.json") : null});
 }
 function render(site) {
   write("dashboard.html", dashboardHtml(site));
