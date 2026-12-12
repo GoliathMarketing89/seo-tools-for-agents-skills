@@ -1,6 +1,8 @@
 # SEO Tools for Agents Skills
 
-Six free, MIT-licensed skills from Goliath Marketing for technical SEO, keyword research, content planning, performance reporting, and AI search visibility (AEO). Use them to give Codex a job, the evidence to check, and a next action you can verify.
+Six free, MIT-licensed skills from Goliath Marketing for technical SEO, keyword research, content planning, performance reporting, and AI search visibility (AEO). Use them with Codex, Claude Code or another agent that can run local commands.
+
+On the first run, ask your agent to [build your private dashboard](skills/seo-tools-for-agents/LOCAL-SETUP.md). See the next decision, compare two reporting periods and explore daily search clicks. To add a report, describe it in **Customize** and paste the request into your agent. Each client’s reports stay in their workspace.
 
 [Codex setup guide](https://seotoolsforagents.com/guides/codex-seo-setup) · [How SEO Tools for Agents works](https://seotoolsforagents.com/how-it-works)
 
@@ -31,7 +33,7 @@ npx skills add <path-to-this-clone> --agent cursor --skill '*' --yes
 
 ## Run your first check
 
-Start with `seo-tools-for-agents` for each new client. It sets up that client’s workspace, then selects one of the five specialist skills based on the goal and evidence. A typical acquisition project moves from checking an important page to researching its queries, planning improvements, and measuring results. A question about ChatGPT citations goes straight to the AI visibility skill. On later visits, the dashboard’s **Copy task for Codex** prompt carries the work forward.
+Start with `seo-tools-for-agents` for each new client. It sets up that client’s workspace, then selects one of the five specialist skills based on the goal and evidence. A typical acquisition project moves from checking an important page to researching its queries, planning improvements, and measuring results. A question about ChatGPT citations goes straight to the AI visibility skill. On later visits, the dashboard’s **Copy task for agent** prompt carries the work forward.
 
 For an ongoing system, tell your local agent: “Set up SEO for my site on this computer. Build my dashboard, verify my data, do the first job, and test the schedule we agree on.” The [local setup workflow](skills/seo-tools-for-agents/LOCAL-SETUP.md) includes the runnable dashboard and Windows scheduler. Your site evidence and decisions stay in your project.
 

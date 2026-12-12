@@ -361,3 +361,79 @@ footer{
     scroll-behavior:auto
   }
 }
+
+/* Project focus and the agent handoff */
+.body{grid-template-columns:minmax(0,1fr)}
+.bar nav{flex-wrap:wrap}
+.bar nav a:last-child{color:var(--blue);font-weight:650}
+.focus,.start-report{display:flex;gap:16px;align-items:center;justify-content:space-between}
+.focus{padding:22px clamp(18px,3vw,28px);color:white;border-radius:14px;background:linear-gradient(110deg,#102943 45%,#17467c)}
+.focus .btn{flex:none;background:white;color:var(--nav);border:0}
+.focus .btn:hover{background:#deedff}
+.focus .btn:focus-visible{outline-color:white}
+.focus p:first-child{font-size:.74rem;letter-spacing:.1em;font-weight:700;text-transform:uppercase;color:#97d7ff;margin-bottom:5px}
+.focus p:last-child{margin-top:6px;font-size:.94rem;color:#d1e1f6}
+.start-report{margin-top:18px;background:#f1f6fc;border-radius:9px;padding:18px}
+.start-report p{color:var(--muted);margin-top:4px;max-width:60ch}
+.start-report .handoff{min-width:min(100%,195px)}
+.workitem:target h3{color:var(--blue)}
+.workitem:target{border-top:2px solid var(--blue)}
+.custom .event-results table{width:100%}
+.custom th,.custom td{min-width:7.5rem}
+.custom th:first-child,.custom td:first-child{min-width:10rem}
+.custom th{background:var(--light)}
+.custom td{font-variant-numeric:tabular-nums}
+.custom .event-results:focus-visible{outline:2px solid var(--blue)}
+.task-actions .handoff{margin:0}
+.request textarea{font:inherit;width:100%;display:block;padding:12px;resize:vertical;border:1px solid #9bb0c3;border-radius:8px;color:var(--ink)}
+.examples,.switch{display:flex;gap:6px;flex-wrap:wrap}
+.examples{margin:16px 0 10px}
+.examples button,.switch button{padding:6px 12px;font-size:.86rem;min-height:36px;color:#194c8c;background:#edf4fd;border-color:transparent}
+.examples button:hover,.switch button:hover{background:#daebff}
+.switch button[aria-pressed=true],.request .handoff button{background:var(--blue);color:white}
+.request .handoff button:disabled{cursor:default;background:#56687d;opacity:1}
+.request .handoff button:enabled:hover{background:#0e4088}
+.request .handoff{margin-top:12px}
+.request .handoff textarea{min-height:10rem}
+#request:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+/* Dated performance comparison */
+.versus{display:inline-block;margin-left:5px}
+.metrics{gap:16px clamp(18px,2.2vw,32px)}
+.metric{align-content:start}
+.metric small{font-size:.81rem;font-weight:650}
+.metric small span{font-size:inherit;color:var(--muted);font-weight:400}
+.metric .down{color:#a82c3b}
+.metric .up{color:#106048}
+.trend .head{align-items:center}
+.plot{position:relative;margin:16px 0 6px}
+.bars{display:flex;height:108px;gap:clamp(2px,.6vw,8px);align-items:end;background:repeating-linear-gradient(to bottom,#dbe5ef 0 1px,transparent 1px 33.333%);border-bottom:1px solid #bacbdd}
+.bars i{flex:1;min-width:0;border-radius:4px 4px 0 0;background:#8cbaf5;height:var(--clicks);min-height:2px;max-width:90px;margin:auto auto 0}
+.plot[data-active=views] i{height:var(--views);background:#73c6ae}
+.bars i.selected{background:#1254b1}
+.plot[data-active=views] i.selected{background:#12725d}
+.plot .bars i.missing{height:0;min-height:0}
+.plot .bars i.missing.selected{border-bottom:3px dashed var(--muted)}
+.plot input{position:absolute;inset:0;margin:0;width:100%;height:100%;cursor:crosshair;opacity:0}
+.plot:focus-within{outline:2px solid var(--blue);outline-offset:4px}
+.axis{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:.84rem}
+.axis output{font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
+@media(max-width:960px){
+  .metric span{font-size:.85rem}
+  .metrics{column-gap:14px}
+}
+@media(max-width:740px){
+  .focus,.start-report{align-items:start;flex-direction:column;gap:12px}
+  .focus h2{font-size:1.2rem}
+  .bar nav{width:100%;justify-content:space-between;gap:4px 10px}
+  .bar nav a{font-size:.82rem}
+  .metrics{justify-content:flex-start;column-gap:22px}
+  .versus{display:block;margin-left:0}
+  .axis{flex-wrap:wrap;gap:4px}
+  .axis output{width:100%;order:3;text-align:center}
+  .bars{height:84px;gap:2px}
+  .trend .head{gap:8px}
+  .report-link{padding-top:10px}
+  .sources{gap:10px}
+  button,.btn,summary{min-height:44px}
+}

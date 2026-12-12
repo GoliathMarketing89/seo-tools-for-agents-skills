@@ -7,12 +7,65 @@ filter.addEventListener("change", () => {
   document.querySelector("#empty").hidden = items.some(item => !item.hidden);
 });
 
+document.querySelector("[data-jump]")?.addEventListener("click", () => {
+  filter.value = "all";
+  filter.dispatchEvent(new Event("change"));
+});
+
+function bindChart() {
+  const chart = document.querySelector(".trend");
+  if (!chart) return;
+  const plot = chart.querySelector(".plot");
+  const range = plot.querySelector("input");
+  const bars = [...plot.querySelectorAll("i")];
+  function highlight() {
+    const bar = bars[range.valueAsNumber];
+    plot.querySelector(".selected")?.classList.remove("selected");
+    bar.classList.add("selected");
+    range.setAttribute("aria-valuetext", bar.dataset.label);
+    chart.querySelector("output").textContent = bar.dataset.label;
+  }
+  range.addEventListener("input",highlight);
+  range.addEventListener("pointermove", event => {
+    if (event.pointerType !== "mouse" || event.buttons) return;
+    range.value = Math.floor(event.offsetX / range.clientWidth * bars.length);
+    highlight();
+  });
+  for (const button of chart.querySelectorAll("[data-series]")) {
+    button.addEventListener("click", () => {
+      plot.dataset.active = button.dataset.series;
+      for (const item of chart.querySelectorAll("[data-series]")) item.setAttribute("aria-pressed",String(item === button));
+    });
+  }
+  highlight();
+}
+bindChart();
+
+const request = document.querySelector("#request");
+const instructions = document.querySelector("#customize .handoff textarea");
+const intro = instructions.value;
+function updateRequest() {
+  instructions.value = intro + request.value.trim();
+  instructions.hidden = true;
+  instructions.parentElement.querySelector("button").disabled = !request.value.trim();
+  instructions.parentElement.querySelector("[role=status]").textContent = "";
+}
+for (const button of document.querySelectorAll("[data-example]")) {
+  button.addEventListener("click", () => {
+    request.value = button.dataset.example;
+    updateRequest();
+    request.focus();
+  });
+}
+request.addEventListener("input",updateRequest);
+updateRequest();
+
 document.querySelector("#analytics").addEventListener("click", event => {
   const button = event.target.closest("button");
   if (!button || button.disabled) return;
   if (button.id === "import-report") {
     document.querySelector("#report").click();
-  } else {
+  } else if (button.id === "refresh") {
     updateReport(button);
   }
 });
@@ -30,12 +83,12 @@ document.addEventListener("click", async event => {
   const message = copy.parentElement.querySelector('[role="status"]');
   try {
     await navigator.clipboard.writeText(text.value);
-    message.textContent = "Copied. Paste into Codex in this SEO project.";
+    message.textContent = "Copied. Paste into your agent in this SEO project.";
   } catch {
     text.hidden = false;
     text.focus();
     text.select();
-    message.textContent = "Copy the selected task and paste it into Codex.";
+    message.textContent = "Copy the selected text and paste it into your agent.";
   }
 });
 
@@ -54,6 +107,7 @@ async function updateReport(button, file) {
     const next = new DOMParser().parseFromString(await response.text(), "text/html");
     const panel = document.querySelector("#analytics");
     panel.replaceChildren(...next.querySelector("#analytics").childNodes);
+    bindChart();
     for (const result of document.querySelectorAll(".event-results")) {
       const refreshed = next.getElementById(result.closest("article").id)?.querySelector(".event-results");
       if (refreshed) result.replaceChildren(...refreshed.childNodes);
@@ -62,7 +116,7 @@ async function updateReport(button, file) {
       button.disabled = false;
       status.textContent = task.querySelector(".event-results").textContent.trim()
         ? "Events checked. Compare the names below with the action you want to measure."
-        : "Your connector returned no event report. Open GA4 Events or copy the task for Codex.";
+        : "Your connector returned no event report. Open GA4 Events or copy the task for your agent.";
     } else panel.querySelector("button").focus();
     document.querySelector("#feedback").textContent = file ? "Report imported." : "Analytics refreshed.";
   } catch (error) {

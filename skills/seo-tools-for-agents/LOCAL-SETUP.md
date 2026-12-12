@@ -35,6 +35,29 @@ Set the confirmed identifiers in the generated `site.json` fields `searchConsole
 
 For unattended Google refreshes, use a local authorized-user Google Application Default Credentials file with read-only Search Console and Analytics scopes and enabled APIs. Set `googleAuth` to `application-default` in site.json and run refresh under the same user that will run the schedule. The runner reads the standard gcloud ADC location or GOOGLE_APPLICATION_CREDENTIALS. It requests a rolling 28-day window ending four days ago. Keep credentials outside the project. An agent-only connector does not grant these credentials to a desktop scheduler. In agent-import mode the public check refreshes and the Google figures keep their reporting dates until a new import.
 
+## Compare search performance
+
+Use verified results for two adjacent, equal-length windows when available. Import the earlier window first and the current window last. The dashboard saves each validated window locally under `reports/` and compares the current window with the one immediately before it. Repeating a window updates that entry. Only use the same scope, source settings and finalized data. A missing count stays blank. A change from zero shows the absolute gain.
+
+For an interactive daily chart, include `gsc.daily` with one object per reported day, for example `{"date":"2026-10-01","clicks":3,"impressions":101}`. Sort by ascending date. Check that both sums match the page totals. Leave out missing dates. Omit the daily field if the breakdown is incomplete or inconsistent. The chart supports 2 to 92 days. Direct Google refreshes request the prior 28 days and daily Search Console rows automatically. A Google access failure can leave these extra details unavailable.
+
+## Customize this workspace
+
+When the owner asks for a new report, reuse the project. Keep the shared installation unchanged. For a table, create or update `custom-reports.json` in the workspace. Preserve the other entries. Use an array of objects in this format, replacing the illustration with verified data:
+
+    [
+      {
+        "title": "Pages losing clicks",
+        "source": "Search Console · example.com · Web",
+        "period": "Oct 8–14 vs Oct 1–7, 2026",
+        "columns": ["Page", "Previous clicks", "Clicks", "Edited"],
+        "rows": [["/service", 18, 13, null]],
+        "note": "Check the change log for edits to the service page."
+      }
+    ]
+
+Use plain text, numbers or null for unknown cells. Include one cell per column. Keep the reporting dates and source visible. Run `node workspace.mjs render seo-workspace`, reload and verify. The tables are dated snapshots. Updating Google analytics alone leaves them intact. Show the owner how to rerun the report. For recurring updates, include the source reads and table update in the approved agent schedule. For larger changes use a project-local copy of the renderer and check that the launcher and approved refresh jobs use it. Editing generated dashboard.html directly only changes one snapshot.
+
 ## Finish a job and remember the decision
 
 Use the [onboarding skill’s job table](SKILL.md) to open the installed specialist for the customer’s question. Follow that specialist’s evidence and deliverable instructions. For a general setup, start with a technical check of the priority page. For a specific request, run the matching specialist directly. Save its exact skill name in the task’s `skill` field. Select a new skill for a follow-up when the job changes.
@@ -47,7 +70,7 @@ Run the check yourself. Append a real entry to `work.json`, preserving existing 
 
 Give each open task a concrete `nextStep` the owner or agent can carry out. For an event-measurement task set `check` to `ga4-events`. The connected dashboard can then fetch up to 100 event names and counts for the report dates. An import or custom connector can supply the same information in `ga4.events` as objects with `name` and `count`. Distinguish evidence that an event exists from a controlled test that verifies what triggers it.
 
-In the work queue, **Copy task for Codex** hands over the task and existing evidence. **Record a finding** saves a dated observation and the chosen status. The owner can add a follow-up task in the same step. Preserve saved findings when an agent edits the queue.
+In the work queue, **Copy task for agent** hands over the task and existing evidence. **Record a finding** saves a dated observation and the chosen status. The owner can add a follow-up task in the same step. Preserve saved findings when an agent edits the queue.
 
 ## Schedule and prove the next run
 

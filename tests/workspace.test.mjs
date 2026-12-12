@@ -54,3 +54,39 @@ test('fresh setup imports scoped evidence, preserves decisions and rejects cross
   await assert.rejects(run('import',folder,payload));
   assert.deepEqual(JSON.parse(await readFile(join(folder,'evidence.json'))),report);
 });
+
+test('saved windows compare only adjacent periods, keep project reports and validate chart inputs', async t => {
+  const tmp = await mkdtemp(join(tmpdir(), 'stfa-reports-'));
+  t.after(() => rm(tmp, {recursive:true, force:true}));
+  const folder = join(tmp,'client');
+  const page = 'https://example.com/service';
+  await run('init',folder,page,'Get more leads');
+  const html = () => readFile(join(folder,'dashboard.html'),'utf8');
+  assert.match(await html(), /Copy report request/);
+  const property = 'sc-domain:example.com';
+  await writeFile(join(folder,'site.json'), JSON.stringify({page, goal:'Get more leads', searchConsoleProperty:property}));
+  const upload = async report => {
+    const file = join(tmp,'input.json');
+    await writeFile(file, JSON.stringify(report));
+    await run('import', folder, file);
+  };
+  const old = {page, from:'2025-01-01',through:'2025-01-03',gsc:{property,clicks:0,impressions:100}};
+  const daily = [{date:'2025-01-04',clicks:2,impressions:42},{date:'2025-01-06',clicks:1,impressions:38}];
+  const report = {page, from:'2025-01-04',through:'2025-01-06',gsc:{property,clicks:3,impressions:80,daily}};
+  await upload(old);
+  await writeFile(join(folder,'custom-reports.json'),JSON.stringify([{title:'Booked <calls>',source:'Verified CRM',period:'Jan 1',columns:['A','B'],rows:[['</td><script>bad()',null]]}]));
+  await upload(report);
+  await run('render',folder);
+  const view = await html();
+  for (const part of ['+3 <span>from 0','−20%','No daily data','Booked &lt;calls&gt;','&lt;script&gt;bad()','custom-reports.json']) assert.ok(view.includes(part),part);
+  assert.doesNotMatch(view,/Infinity|NaN|<script>bad|for Codex/);
+  for (const invalid of [[...daily].reverse(),[daily[0],daily[0]],[daily[1]], [{...daily[0],date:'2025-01-03'},daily[1]]]) {
+    await assert.rejects(upload({...report,gsc:{...report.gsc,daily:invalid}}));
+  }
+  assert.deepEqual(JSON.parse(await readFile(join(folder,'evidence.json'))),report);
+  await upload({...old,from:'2025-01-06',through:'2025-01-08'});
+  assert.doesNotMatch(await html(),/class="versus"/);
+  await writeFile(join(folder,'custom-reports.json'),'[');
+  await run('render',folder);
+  assert.match(await html(),/check the format/);
+});

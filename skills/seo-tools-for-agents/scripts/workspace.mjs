@@ -72,6 +72,18 @@ function validateEvidence(data, site) {
   }
   if (data.ga4 && (!/^\d+$/.test(String(site.ga4Property)) || String(data.ga4.property) !== String(site.ga4Property) || !validCount(data.ga4, "organicSessions"))) throw Error("Check the GA4 property and organic session count.");
   if (data.gsc?.position !== undefined && (!Number.isFinite(data.gsc.position) || data.gsc.position < 0)) throw Error("Check the average search position.");
+  const days = data.gsc?.daily;
+  if (days !== undefined) {
+    if (!Array.isArray(days) || days.length > 366 || days.some((d,i) =>
+      !d || typeof d.date !== "string" || d.date < data.from || d.date > data.through ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(d.date) || new Date(d.date).toISOString().slice(0,10) !== d.date ||
+      (i && d.date <= days[i-1].date) || !Number.isSafeInteger(d.clicks) || d.clicks < 0 ||
+      !Number.isSafeInteger(d.impressions) || d.impressions < 0
+    )) throw Error("Use unique, ascending Search Console dates within this report and nonnegative daily counts.");
+    for (const key of ["clicks","impressions"]) {
+      if (days.reduce((total,d) => total + d[key],0) !== data.gsc[key]) throw Error("Daily " + key + " must match the page total.");
+    }
+  }
   const events = data.ga4?.events;
   if (events !== undefined && (!Array.isArray(events) || events.length > 100 || events.some(e => typeof e?.name !== "string" || !e.name.trim() || !Number.isSafeInteger(e.count) || e.count < 0))) throw Error("Check the GA4 event names and counts.");
   for (const count of [data.ga4?.totalSessions, data.ga4?.engagedSessions]) {
@@ -95,11 +107,10 @@ async function refresh(site) {
   const problems = [];
   if (site.googleAuth === "application-default") {
     try {
-      const {report, failures} = await readGoogle(site);
+      const {report, previous, failures} = await readGoogle(site);
       problems.push(...failures);
       if (report.gsc || report.ga4) {
-        validateEvidence(report, site);
-        write("evidence.json", json(report));
+        storeReport(report, site, previous);
       } else if (!failures.length) problems.push("Configure at least one Google property.");
     } catch (error) { problems.push(error.message); }
   }
@@ -111,6 +122,47 @@ async function refresh(site) {
   if (problems.length) throw Error(check.googleError);
 }
 
+function historyPath(from, through) {
+  return join("reports", from + "_" + through + ".json");
+}
+
+function comparison(report, site) {
+  if (!report) return null;
+  const start = Date.parse(report.from);
+  const end = Date.parse(report.through);
+  const through = new Date(start - 86400000).toISOString().slice(0,10);
+  const from = new Date(start - 86400000 - (end-start)).toISOString().slice(0,10);
+  const name = historyPath(from, through);
+  if (!existsSync(path(name))) return null;
+  try {
+    const prior = read(name);
+    if (prior.from !== from || prior.through !== through) return null;
+    validateEvidence(prior, site);
+    return prior;
+  } catch {
+    // A stale property or damaged archive must never block the current report.
+    return null;
+  }
+}
+
+function storeReport(report, site, previous) {
+  validateEvidence(report, site);
+  if (previous) validateEvidence(previous, site);
+  mkdirSync(path("reports"), {recursive:true});
+  function archive(data) {
+    write(historyPath(data.from, data.through), json(data));
+  }
+  if (existsSync(path("evidence.json"))) {
+    const current = read("evidence.json");
+    let valid = true;
+    try { validateEvidence(current, site); } catch { valid = false; }
+    if (valid) archive(current);
+  }
+  if (previous) archive({...comparison(report,site),...previous});
+  archive(report);
+  write("evidence.json", json(report));
+}
+
 function dashboardHtml(site, mode = "snapshot") {
   const files = existsSync(path("checks")) ? readdirSync(path("checks")).filter(n => n.endsWith(".json")).sort().reverse() : [];
   const checks = files.slice(0, 8).map(n => read(join("checks", n)));
@@ -119,14 +171,18 @@ function dashboardHtml(site, mode = "snapshot") {
   const jobs = read("work.json");
   if (!Array.isArray(jobs) || jobs.some(job => !job || !["open","needs approval","done"].includes(job.status) || !job.action || !job.evidence)) throw Error("Each work.json entry needs status, action and evidence. See the workspace guide.");
   const schedule = existsSync(path("schedule.json")) ? read("schedule.json") : null;
-  return dashboard({site, mode, jobs, evidence, checks, schedule, address: dashboardAddress(root)});
+  let custom = [];
+  if (existsSync(path("custom-reports.json"))) {
+    try { custom = read("custom-reports.json"); }
+    catch { custom = null; }
+  }
+  return dashboard({site, mode, jobs, evidence, previous:comparison(evidence,site), custom, checks, schedule, address: dashboardAddress(root)});
 }
 function render(site) {
   write("dashboard.html", dashboardHtml(site));
 }
-function saveReport(report, site) {
-  validateEvidence(report, site);
-  write("evidence.json", json(report));
+function saveReport(report, site, previous) {
+  storeReport(report, site, previous);
   render(site);
 }
 
@@ -169,9 +225,9 @@ try {
       },
       refresh: async () => {
         const selected = read("site.json");
-        const {report, failures} = await readGoogle(selected);
+        const {report, previous, failures} = await readGoogle(selected);
         if (failures.length) throw Error(failures.join(" "));
-        saveReport(report, read("site.json"));
+        saveReport(report, read("site.json"), previous);
       },
     });
   } else if (action === "address") console.log(dashboardAddress(root));

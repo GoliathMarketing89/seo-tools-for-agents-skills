@@ -23,37 +23,54 @@ export async function googleReport(site, {includeEvents = false} = {}) {
   }));
   if (!token) throw Error("Google did not return an access token.");
   const day = 86400000;
-  const date = offset => new Date(Date.now() - offset * day).toISOString().slice(0,10);
+  const now = Date.now();
+  const date = offset => new Date(now - offset * day).toISOString().slice(0,10);
   const report = { page: site.page, from: date(31), through: date(4) };
+  const prior = { page: site.page, from: date(59), through: date(32) };
   const failures = [];
+  const extra = [];
   if (site.searchConsoleProperty) {
     try {
-      const result = await request("https://www.googleapis.com/webmasters/v3/sites/" + encodeURIComponent(site.searchConsoleProperty) + "/searchAnalytics/query", {
-        startDate: report.from, endDate: report.through, type: "web", dataState: "final",
+      const search = (period, dimensions) => request("https://www.googleapis.com/webmasters/v3/sites/" + encodeURIComponent(site.searchConsoleProperty) + "/searchAnalytics/query", {
+        startDate: period.from, endDate: period.through, type: "web", dataState: "final", dimensions,
         dimensionFilterGroups: [{ filters: [{ dimension: "page", operator: "equals", expression: site.page }] }],
       }, token);
-      const row = result.rows?.[0];
-      report.gsc = row ? { property: site.searchConsoleProperty, clicks: row.clicks, impressions: row.impressions, position: row.position } : { property: site.searchConsoleProperty, status: "no rows" };
+      const totals = async period => {
+        const row = (await search(period)).rows?.[0];
+        period.gsc = row ? { property: site.searchConsoleProperty, clicks: row.clicks, impressions: row.impressions, position: row.position } : { property: site.searchConsoleProperty, status: "no rows" };
+      };
+      await totals(report);
+      extra.push(() => totals(prior));
+      if (report.gsc.impressions) extra.push(async () => {
+        const {rows} = await search(report, ["date"]);
+        const daily = rows?.map(({keys,clicks,impressions}) => ({date:keys[0],clicks,impressions})).sort((a,b)=>a.date.localeCompare(b.date));
+        if (daily?.length && ["clicks","impressions"].every(key =>
+          daily.reduce((sum,d)=>sum+d[key],0) === report.gsc[key])) report.gsc.daily = daily;
+      });
     } catch (error) { failures.push(error.message); }
   }
   if (site.ga4Property) {
     try {
       if (!/^\d+$/.test(String(site.ga4Property))) throw Error("Use the numeric GA4 property ID.");
-      const result = await request("https://analyticsdata.googleapis.com/v1beta/properties/" + site.ga4Property + ":runReport", {
-        dateRanges: [{ startDate: report.from, endDate: report.through }], metrics: [{ name: "sessions" }],
+      const organic = period => request("https://analyticsdata.googleapis.com/v1beta/properties/" + site.ga4Property + ":runReport", {
+        dateRanges: [{ startDate: period.from, endDate: period.through }], metrics: [{ name: "sessions" }],
         dimensionFilter: { filter: { fieldName: "sessionDefaultChannelGroup", stringFilter: { matchType: "EXACT", value: "Organic Search" } } },
       }, token);
-      const row = result.rows?.[0];
-      report.ga4 = row ? { property: site.ga4Property, organicSessions: Number(row.metricValues[0].value) } : { property: site.ga4Property, status: "no rows" };
-      const totals = await request("https://analyticsdata.googleapis.com/v1beta/properties/" + site.ga4Property + ":runReport", {
-        dateRanges: [{ startDate: report.from, endDate: report.through }],
-        metrics: [{ name: "sessions" }, { name: "engagedSessions" }],
-      }, token);
-      if (totals.rows?.length) {
-        const [sessions, engaged] = totals.rows[0].metricValues;
-        report.ga4.totalSessions = Number(sessions.value);
-        report.ga4.engagedSessions = Number(engaged.value);
-      } else report.ga4.totalStatus = "no rows";
+      const traffic = async period => {
+        const row = (await organic(period)).rows?.[0];
+        period.ga4 = row ? { property: site.ga4Property, organicSessions: Number(row.metricValues[0].value) } : { property: site.ga4Property, status: "no rows" };
+        const totals = await request("https://analyticsdata.googleapis.com/v1beta/properties/" + site.ga4Property + ":runReport", {
+          dateRanges: [{ startDate: period.from, endDate: period.through }],
+          metrics: [{ name: "sessions" }, { name: "engagedSessions" }],
+        }, token);
+        if (totals.rows?.length) {
+          const [sessions, engaged] = totals.rows[0].metricValues;
+          period.ga4.totalSessions = Number(sessions.value);
+          period.ga4.engagedSessions = Number(engaged.value);
+        } else period.ga4.totalStatus = "no rows";
+      };
+      await traffic(report);
+      extra.push(() => traffic(prior));
       if (includeEvents) {
         const events = await request("https://analyticsdata.googleapis.com/v1beta/properties/" + site.ga4Property + ":runReport", {
           dateRanges: [{startDate:report.from, endDate:report.through}],
@@ -66,5 +83,7 @@ export async function googleReport(site, {includeEvents = false} = {}) {
       }
     } catch (error) { failures.push(error.message); }
   }
-  return {report, failures};
+  // Optional details must not prevent a refresh when the main report succeeded.
+  await Promise.allSettled(extra.map(read => read()));
+  return {report, previous:prior.gsc || prior.ga4 ? prior : undefined, failures};
 }
