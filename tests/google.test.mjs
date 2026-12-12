@@ -40,4 +40,20 @@ test("Google reads two adjacent periods, tolerates missing daily rows and preser
     assert.equal(read.dimensionFilterGroups[0].filters[0].expression,site.page);
     assert.equal(read.dataState,"final");
   }
+  calls.length=0;
+  const change = {page:"https://example.com/edited",date:"2024-03-01",note:"Updated title"};
+  const tracking={keywords:["c++","local (seo)"],sitewide:true,changes:[change]};
+  fail=false;
+  const result=await googleReport(site,{tracking});
+  const pages=calls.filter(c=>c.dimensions?.[0]==="page");
+  assert.equal(pages.length,2);
+  assert.ok(pages.every(c=>c.rowLimit===25000 && !c.dimensionFilterGroups));
+  const queries=calls.filter(c=>c.dimensions?.[0]==="query");
+  assert.equal(queries.length,2);
+  assert.equal(queries[0].dimensionFilterGroups[0].filters[0].expression,"(?i)^(c\\+\\+|local \\(seo\\))$");
+  assert.equal(result.report.gsc.edits[0].before.through,"2024-02-29");
+  assert.equal(result.report.gsc.edits[0].after.from,"2024-03-02");
+  assert.equal(calls.filter(c=>c.dimensionFilterGroups?.[0].filters[0].expression===change.page).length,2);
+  const cached=await googleReport(site,{tracking,savedEdits:result.report.gsc.edits});
+  assert.equal(cached.report.gsc.edits,undefined);
 });

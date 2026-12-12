@@ -12,12 +12,12 @@ export function dashboardAddress(folder) {
   return "http://127.0.0.1:" + port + "/" + id.slice(0, 16) + "/";
 }
 
-async function uploadedReport(req) {
+async function uploadedReport(req,limit=65536) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 65536) throw Error("Choose a report smaller than 64 KB.");
+    if (size > limit) throw Error("Request too large. Use the local import command for larger reports.");
     chunks.push(chunk);
   }
   try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }
@@ -46,16 +46,18 @@ export async function serveDashboard(folder, args, actions) {
       const route = address.pathname + (mode === "import" ? "import" : "refresh");
       const scheduling = req.url === address.pathname + "schedule" && typeof actions.schedule === "function";
       const saving = req.url === address.pathname + "outcome" && typeof actions.outcome === "function";
-      if ((!saving && !scheduling && req.url !== route) || req.method !== "POST") return send(404,"Unknown workspace action.");
-      const expected = saving ? "outcome" : scheduling ? "schedule" : "analytics";
+      const tracking = req.url === address.pathname + "tracking" && typeof actions.tracking === "function";
+      if ((!tracking && !saving && !scheduling && req.url !== route) || req.method !== "POST") return send(404,"Unknown workspace action.");
+      const expected = tracking ? "tracking" : saving ? "outcome" : scheduling ? "schedule" : "analytics";
       if (req.headers.origin !== address.origin || req.headers["x-workspace-action"] !== expected)
         return send(403,"Refresh from the open local dashboard.");
       if (updating) return send(409,"A refresh is already running. Try again when it finishes.");
       updating = true;
       try {
-        if (saving) await actions.outcome(await uploadedReport(req));
+        if (tracking) await actions.tracking(await uploadedReport(req));
+        else if (saving) await actions.outcome(await uploadedReport(req));
         else if (scheduling) await actions.schedule(await uploadedReport(req));
-        else if (mode === "import") actions.save(await uploadedReport(req));
+        else if (mode === "import") actions.save(await uploadedReport(req,8*1024*1024));
         else if (mode === "connector") {
           try { await execute(executable,parameters,{cwd:folder,windowsHide:true,timeout:150000}); }
           catch { throw Error("The local connector failed. Check its Google access and try again."); }

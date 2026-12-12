@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { queueRevision, taskSkill } from "./work-queue.mjs";
+import { searchReports } from "./search-reports.mjs";
 
 const css = readFileSync(new URL("./dashboard.css", import.meta.url), "utf8");
 const client = readFileSync(new URL("./dashboard-client.js", import.meta.url), "utf8");
@@ -193,7 +194,7 @@ function requestPanel(site) {
   </section>`;
 }
 
-export function dashboard({site, evidence, previous, custom = [], jobs, checks, schedule, mode, address}) {
+export function dashboard({site, evidence, previous, custom = [], jobs, checks, schedule, mode, address,tracking,savedEdits}) {
   const original = jobs;
   const revision = queueRevision(jobs);
   const page = new URL(site.page);
@@ -214,7 +215,7 @@ export function dashboard({site, evidence, previous, custom = [], jobs, checks, 
   const nextPrompt = "Use the installed seo-tools-for-agents skill’s job table to choose and run the next specialist check for " + site.page + " toward this goal: " + site.goal + ". Read the existing work queue and recent search evidence, avoid repeating completed checks, and save the selected skill, dated finding and next action in work.json. Render the dashboard.";
   const buttons = mode === "snapshot" ? `<a class="btn" href="${esc(address)}#analytics">Open live analytics →</a>` : mode === "import" ? '<button id="import-report" type="button">Import agent report</button><input id="report" hidden type="file" accept=".json,application/json">' : '<button id="refresh" type="button"><span aria-hidden="true">↻</span> Refresh analytics</button>';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SEO workspace · ${esc(new URL(site.page).hostname)}</title><style>${css}</style></head><body data-mode="${esc(mode)}">
-  <header class="mast"><div class="wrap bar"><div class="identity"><img width="34" height="34" src="data:image/webp;base64,${logo}" alt="SEO Tools for Agents"><div><h1>${esc(site.companyName || page.hostname)}</h1><p class="page-context">Focus page <a href="${esc(site.page)}" target="_blank" rel="noopener noreferrer">${esc(pageName)}</a></p></div></div><nav aria-label="Workspace"><a href="#analytics">Analytics</a><a href="#work">Work queue</a><a href="#schedule">Schedule</a><a href="#customize">Customize</a></nav></div></header>
+  <header class="mast"><div class="wrap bar"><div class="identity"><img width="34" height="34" src="data:image/webp;base64,${logo}" alt="SEO Tools for Agents"><div><h1>${esc(site.companyName || page.hostname)}</h1><p class="page-context">Focus page <a href="${esc(site.page)}" target="_blank" rel="noopener noreferrer">${esc(pageName)}</a></p></div></div><nav aria-label="Workspace"><a href="#analytics">Analytics</a><a href="#reports">Reports</a><a href="#work">Work queue</a><a href="#schedule">Schedule</a><a href="#customize">Customize</a></nav></div></header>
   <main class="wrap body">
   ${focus}
   ${failedPage ? `<p class="tip">The last check couldn’t open <a href="${esc(site.page)}">${esc(pageName)}</a>.</p>` : ""}
@@ -222,6 +223,7 @@ export function dashboard({site, evidence, previous, custom = [], jobs, checks, 
   ${mode === "snapshot" ? `<details><summary>How to refresh this snapshot</summary><p>Ask your agent to open the live dashboard for this project. You can review tasks there immediately. Connect Google or import a verified report to update the analytics figures.</p></details>` : ""}
   ${reportCards(site, evidence, previous)}
   ${current?.googleError ? `<p class="tip">Last scheduled or page refresh reported a Google error · ${esc(current.googleError)}</p>` : ""}</section>
+  ${searchReports({site,mode,address,evidence,previous,tracking,savedEdits},esc,agentHandoff)}
   ${customPanels(custom)}
   <section class="panel" id="work"><div class="head"><div><h2>Work queue</h2><p class="sub">${jobs.filter(j=>j.status==="open").length} open · ${jobs.filter(j=>j.status==="needs approval").length} awaiting approval · ${jobs.filter(j=>j.status==="done").length} done</p></div>
   <select aria-label="Filter work by status" id="filter"><option value="all">All work</option><option value="open">Open</option><option value="needs approval">Needs approval</option><option value="done">Done</option></select></div>${entries}<p class="empty note" id="empty" ${jobs.length ? "hidden" : ""}>${jobs.length ? "No work matches this filter." : "Your agent can record its first finding and follow-up here."}</p></section>

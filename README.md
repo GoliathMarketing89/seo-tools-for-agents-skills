@@ -6,6 +6,8 @@ On the first run, ask your agent to [build your private dashboard](skills/seo-to
 
 [Codex setup guide](https://seotoolsforagents.com/guides/codex-seo-setup) · [How SEO Tools for Agents works](https://seotoolsforagents.com/how-it-works)
 
+The **Search reports** section tracks keywords, compares pages by clicks or impressions and checks performance before and after published changes. Use your own Search Console data through verified imports or an authorized local Google connection.
+
 ## Install in Codex
 
 Clone this repository, then install the local plugin from the repository directory.

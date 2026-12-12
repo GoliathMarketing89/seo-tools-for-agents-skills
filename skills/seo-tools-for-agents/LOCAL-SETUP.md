@@ -41,6 +41,27 @@ Use verified results for two adjacent, equal-length windows when available. Impo
 
 For an interactive daily chart, include `gsc.daily` with one object per reported day, for example `{"date":"2026-10-01","clicks":3,"impressions":101}`. Sort by ascending date. Check that both sums match the page totals. Leave out missing dates. Omit the daily field if the breakdown is incomplete or inconsistent. The chart supports 2 to 92 days. Direct Google refreshes request the prior 28 days and daily Search Console rows automatically. A Google access failure can leave these extra details unavailable.
 
+## Search reports
+
+Use the live dashboard’s **Reports** link. Under **Keywords**, track up to 25 exact search terms for the property. Under **Winners & losers**, enable property-wide page reporting and choose clicks or impressions. Use **Change log** to record the actual publication date (Search Console Pacific time), URL and change. Put same-day edits to one URL in a single note. Keep proposed work in the queue until publication. Enable only the scope the owner requests. Saving these settings does not start a schedule.
+
+Use the existing refresh or import workflow after saving. Direct Google refreshes use finalized Web data, the current 28-day period and the preceding 28 days. Average position describes the property's appearances in search. A fixed-location rank check needs a different data source. The page report ranks the top ten gains and losses from URLs present in both periods. Search Console can omit rows. Keep missing rows distinct from zero. [Search Analytics reference](https://developers.google.com/webmaster-tools/v1/searchanalytics/query).
+
+For an agent import, read the local `tracking.json` if present. It stores `keywords` (lowercase strings), `sitewide` (boolean) and `changes` (objects with page, date and note). Keep the normal exact-page GSC totals. Include these optional fields inside `gsc` as authorized, in both imports. Example fragments below are illustrative.
+
+    "queries": [{"query":"roof repair","clicks":12,"impressions":351,"position":4.3}],
+    "pages": [{"page":"https://example.com/service","clicks":42,"impressions":560}]
+
+For queries, use exact tracked terms across the verified property. For pages, use unfiltered property rows grouped by page, up to 25,000 URLs per period. Leave the field out if permission or data is missing. Use the CLI for files over 8 MB.
+
+For each published edit with complete data, read the exact URL for 28 days before and 28 days after, excluding the publication date. Attach the results to the newest report under `gsc.edits`. Example:
+
+    [{"page":"https://example.com/service","date":"2026-10-01",
+      "before":{"from":"2026-09-03","through":"2026-09-30","clicks":42,"impressions":560,"position":5.8},
+      "after":{"from":"2026-10-02","through":"2026-10-29","clicks":51,"impressions":602,"position":4.9}}]
+
+Direct refreshes check up to five edits with complete dates and no saved result at a time, rotating the batch daily. The dashboard saves completed comparisons in `edit-results.json`. A missing report stays pending. A change in performance alone cannot establish cause. Stopping tracking stops future reads for that item. Existing reports stay in the private project history.
+
 ## Customize this workspace
 
 When the owner asks for a new report, reuse the project. Keep the shared installation unchanged. For a table, create or update `custom-reports.json` in the workspace. Preserve the other entries. Use an array of objects in this format, replacing the illustration with verified data:

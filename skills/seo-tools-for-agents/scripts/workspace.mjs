@@ -5,6 +5,7 @@ import { dashboard } from "./dashboard.mjs";
 import { recordOutcome } from "./work-queue.mjs";
 import { dashboardAddress, serveDashboard } from "./dashboard-server.mjs";
 import { googleReport } from "./google.mjs";
+import { checkTracking, emptyTracking, updateTracking, mergeEdits, validateBreakdowns } from "./tracking.mjs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -63,6 +64,7 @@ function validateEvidence(data, site) {
   if (data.from > data.through || data.through > now().slice(0,10)) throw Error("Invalid reporting window.");
   if (!data.gsc && !data.ga4) throw Error("Include at least one verified Google source.");
   if (data.gsc) {
+    validateBreakdowns(data.gsc,site);
     const prop = site.searchConsoleProperty;
     const url = new URL(site.page);
     const domain = prop?.startsWith("sc-domain:") && prop.slice(10);
@@ -95,9 +97,21 @@ function validCount(source, key) {
   return source.status === "no rows" ? source[key] === undefined : Number.isSafeInteger(source[key]) && source[key] >= 0;
 }
 
+function trackingFor(site) {
+  return existsSync(path("tracking.json")) ? checkTracking(read("tracking.json"),site) : emptyTracking();
+}
+
+function editResults(site) {
+  if (!existsSync(path("edit-results.json"))) return [];
+  const data = read("edit-results.json");
+  if (data.property !== site.searchConsoleProperty) return [];
+  validateBreakdowns(data,site);
+  return data.edits;
+}
+
 function readGoogle(site) {
   const includeEvents = read("work.json").some(job => job.check === "ga4-events" && job.status !== "done");
-  return googleReport(site, {includeEvents});
+  return googleReport(site, {includeEvents,tracking:trackingFor(site),savedEdits:editResults(site)});
 }
 
 async function refresh(site) {
@@ -159,6 +173,10 @@ function storeReport(report, site, previous) {
     if (valid) archive(current);
   }
   if (previous) archive({...comparison(report,site),...previous});
+  if (report.gsc?.edits?.length) {
+    const edits = mergeEdits(editResults(site),report.gsc.edits,trackingFor(site));
+    write("edit-results.json",json({property:site.searchConsoleProperty,edits}));
+  }
   archive(report);
   write("evidence.json", json(report));
 }
@@ -176,7 +194,8 @@ function dashboardHtml(site, mode = "snapshot") {
     try { custom = read("custom-reports.json"); }
     catch { custom = null; }
   }
-  return dashboard({site, mode, jobs, evidence, previous:comparison(evidence,site), custom, checks, schedule, address: dashboardAddress(root)});
+  return dashboard({site, mode, jobs, evidence, previous:comparison(evidence,site), custom, checks, schedule,
+    tracking:trackingFor(site), savedEdits:editResults(site), address:dashboardAddress(root)});
 }
 function render(site) {
   write("dashboard.html", dashboardHtml(site));
@@ -207,6 +226,12 @@ try {
       mode: () => read("site.json").googleAuth === "application-default" ? "google" : "import",
       html: mode => dashboardHtml(read("site.json"), mode),
       save: report => saveReport(report, read("site.json")),
+      tracking: input => {
+        const selected = read("site.json");
+        const state = updateTracking(trackingFor(selected),selected,input);
+        write("tracking.json",json(state));
+        render(selected);
+      },
       outcome: input => {
         const jobs = recordOutcome(read("work.json"), input, now());
         write("work.json", json(jobs));

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
+import { emptyTracking, windows } from "./tracking.mjs";
 
 async function request(url, body, token) {
   const response = await fetch(url, {
@@ -12,7 +13,7 @@ async function request(url, body, token) {
   return response.json();
 }
 
-export async function googleReport(site, {includeEvents = false} = {}) {
+export async function googleReport(site, {includeEvents = false, tracking = emptyTracking(), savedEdits = []} = {}) {
   const gcloud = process.env.CLOUDSDK_CONFIG || (process.platform === "win32"
     ? join(process.env.APPDATA, "gcloud") : join(homedir(), ".config", "gcloud"));
   const credentials = JSON.parse(await readFile(process.env.GOOGLE_APPLICATION_CREDENTIALS || join(gcloud, "application_default_credentials.json"), "utf8"));
@@ -31,16 +32,45 @@ export async function googleReport(site, {includeEvents = false} = {}) {
   const extra = [];
   if (site.searchConsoleProperty) {
     try {
-      const search = (period, dimensions) => request("https://www.googleapis.com/webmasters/v3/sites/" + encodeURIComponent(site.searchConsoleProperty) + "/searchAnalytics/query", {
+      const exactPage = expression => ({dimension:"page",operator:"equals",expression});
+      const search = (period, dimensions, filter = exactPage(site.page)) => request("https://www.googleapis.com/webmasters/v3/sites/" + encodeURIComponent(site.searchConsoleProperty) + "/searchAnalytics/query", {
         startDate: period.from, endDate: period.through, type: "web", dataState: "final", dimensions,
-        dimensionFilterGroups: [{ filters: [{ dimension: "page", operator: "equals", expression: site.page }] }],
+        ...(filter ? {dimensionFilterGroups:[{filters:[filter]}]} : {}),
+        ...(dimensions?.[0] === "page" ? {rowLimit:25000} : {}),
       }, token);
       const totals = async period => {
         const row = (await search(period)).rows?.[0];
         period.gsc = row ? { property: site.searchConsoleProperty, clicks: row.clicks, impressions: row.impressions, position: row.position } : { property: site.searchConsoleProperty, status: "no rows" };
       };
       await totals(report);
-      extra.push(() => totals(prior));
+      const measurements = ({clicks,impressions,position}) => ({clicks,impressions,position});
+      async function breakdown(period) {
+        const tasks = [];
+        if (tracking.keywords.length) tasks.push(async () => {
+          const terms = tracking.keywords.map(q=>q.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
+          const filter = {dimension:"query",operator:"includingRegex",expression:"(?i)^(" + terms.join("|") + ")$"};
+          const {rows=[]} = await search(period,["query"],filter);
+          period.gsc.queries = rows.map(r=>({query:r.keys[0],...measurements(r)}));
+        });
+        if (tracking.sitewide) tasks.push(async () => {
+          const {rows=[]} = await search(period,["page"],null);
+          period.gsc.pages = rows.map(r=>({page:r.keys[0],...measurements(r)}));
+        });
+        await Promise.allSettled(tasks.map(run=>run()));
+      }
+      extra.push(() => breakdown(report), async () => { await totals(prior); await breakdown(prior); });
+      const ready = tracking.changes.filter(c=>windows(c.date).after.through<=report.through &&
+        !savedEdits.some(e=>e.date===c.date && e.page===c.page));
+      // Rotate the batch so an edit without data cannot indefinitely block older changes.
+      const offset = ready.length>5 ? Math.floor(now/day)*5 % ready.length : 0;
+      const batch = ready.slice(offset).concat(ready.slice(0,offset)).slice(0,5);
+      for (const {date,page} of batch) extra.push(async () => {
+        const {before,after} = windows(date);
+        const read = async period => (await search(period,undefined,exactPage(page))).rows?.[0];
+        const [a,b] = await Promise.all([read(before),read(after)]);
+        if (a && b) (report.gsc.edits ??= []).push({page,date,
+          before:{...before,...measurements(a)}, after:{...after,...measurements(b)}});
+      });
       if (report.gsc.impressions) extra.push(async () => {
         const {rows} = await search(report, ["date"]);
         const daily = rows?.map(({keys,clicks,impressions}) => ({date:keys[0],clicks,impressions})).sort((a,b)=>a.date.localeCompare(b.date));

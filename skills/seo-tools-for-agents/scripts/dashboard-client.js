@@ -108,7 +108,8 @@ async function updateReport(button, file) {
     const panel = document.querySelector("#analytics");
     panel.replaceChildren(...next.querySelector("#analytics").childNodes);
     bindChart();
-    for (const result of document.querySelectorAll(".event-results")) {
+    replaceReports(next);
+    for (const result of document.querySelectorAll(".workitem .event-results")) {
       const refreshed = next.getElementById(result.closest("article").id)?.querySelector(".event-results");
       if (refreshed) result.replaceChildren(...refreshed.childNodes);
     }
@@ -126,6 +127,66 @@ async function updateReport(button, file) {
     if (input) input.value = "";
   }
 }
+
+const reports = document.querySelector("#reports");
+function showReport(id) {
+  for (const tab of reports.querySelectorAll(".switch button")) tab.setAttribute("aria-pressed",String(tab.dataset.view===id));
+  for (const panel of reports.querySelectorAll("[data-report]")) panel.hidden=panel.dataset.report!==id;
+}
+function replaceReports(next,reset="") {
+  const id = reports.querySelector('[aria-pressed="true"]').dataset.view;
+  const metric = reports.querySelector("select")?.value;
+  const drafts = [...reports.querySelectorAll('form[data-tracking="watch"],form[data-tracking="log"]')]
+    .filter(form=>form.dataset.tracking!==reset).map(form=>[form.dataset.tracking,new FormData(form)]);
+  reports.replaceChildren(...next.querySelector("#reports").childNodes);
+  if (metric && reports.querySelector("select")) {
+    reports.querySelector("select").value=metric;
+    reports.querySelector("select").dispatchEvent(new Event("change",{bubbles:true}));
+  }
+  for (const [name,data] of drafts) {
+    const form=reports.querySelector('[data-tracking="'+name+'"]');
+    for(const [field,value] of data) form.elements.namedItem(field).value=value;
+  }
+  showReport(id);
+}
+reports.addEventListener("change",event=>{
+  if (!event.target.matches("select")) return;
+  for (const board of reports.querySelectorAll("[data-board]")) board.hidden=board.dataset.board!==event.target.value;
+});
+reports.addEventListener("click",event=>{
+  const tab = event.target.closest("[data-view]");
+  if (tab) {
+    showReport(tab.dataset.view);
+    reports.querySelector(":scope > [role=status]").textContent="";
+    if (!tab.closest(".switch")) reports.querySelector('[aria-pressed="true"]').focus();
+  }
+});
+reports.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const form = event.target;
+  const button = form.querySelector("button");
+  if (button.disabled) return;
+  button.disabled = true;
+  const action=form.dataset.tracking;
+  const status = () => reports.querySelector(":scope > [role=status]");
+  status().textContent="Saving…";
+  try {
+    const response=await fetch("tracking",{
+      method:"POST", headers:{"X-Workspace-Action":"tracking","Content-Type":"application/json"},
+      body:JSON.stringify({action,...Object.fromEntries(new FormData(form))}),
+    });
+    if (!response.ok) throw Error(await response.text());
+    replaceReports(new DOMParser().parseFromString(await response.text(),"text/html"),action);
+    status().textContent=({watch:"Keyword saved. Update analytics to get results.",unwatch:"Tracking stopped.",
+      enable:"Page reports enabled. Update analytics to compare pages.",disable:"Page reports stopped.",
+      log:"Published change saved.",remove:"Change removed."})[action];
+    const next = reports.querySelector('[data-report]:not([hidden]) input:not([type=hidden])') || reports.querySelector('[aria-pressed=true]');
+    next.focus({preventScroll:true});
+  } catch(error) {
+    status().textContent=error.message;
+    button.disabled=false;
+  }
+});
 
 document.querySelector("#schedule").addEventListener("submit", async event => {
   event.preventDefault();
