@@ -2,44 +2,144 @@ const filter = document.querySelector("#filter");
 document.addEventListener("pointerdown", () => { document.body.dataset.input = "pointer"; });
 document.addEventListener("keydown", () => { delete document.body.dataset.input; });
 filter.addEventListener("change", () => {
-  const items = [...document.querySelectorAll(".workitem")];
+  const items = [...document.querySelectorAll("#work .workitem")];
   for (const item of items) item.hidden = filter.value !== "all" && filter.value !== item.dataset.status;
   document.querySelector("#empty").hidden = items.some(item => !item.hidden);
 });
 
-document.querySelector("[data-jump]")?.addEventListener("click", () => {
-  filter.value = "all";
-  filter.dispatchEvent(new Event("change"));
-});
 
 function bindChart() {
-  const chart = document.querySelector(".trend");
-  if (!chart) return;
-  const plot = chart.querySelector(".plot");
-  const range = plot.querySelector("input");
-  const bars = [...plot.querySelectorAll("i")];
-  function highlight() {
-    const bar = bars[range.valueAsNumber];
-    plot.querySelector(".selected")?.classList.remove("selected");
-    bar.classList.add("selected");
-    range.setAttribute("aria-valuetext", bar.dataset.label);
-    chart.querySelector("output").textContent = bar.dataset.label;
+  for (const line of document.querySelectorAll("[data-line]")) {
+    const range=line.querySelector("input"), marks=line.querySelectorAll("i");
+    function show() {
+      const mark=marks[range.valueAsNumber];
+      line.querySelector(".selected")?.classList.remove("selected");
+      mark.classList.add("selected");
+      range.setAttribute("aria-valuetext",mark.dataset.label);
+      line.querySelector("output").textContent=mark.dataset.label;
+    }
+    range.oninput=show;
+    range.onpointermove=e=>{
+      if (e.pointerType==="mouse") {
+        range.value=Math.round(e.offsetX/range.clientWidth*range.max);
+        show();
+      }
+    };
+    show();
   }
-  range.addEventListener("input",highlight);
-  range.addEventListener("pointermove", event => {
-    if (event.pointerType !== "mouse" || event.buttons) return;
-    range.value = Math.floor(event.offsetX / range.clientWidth * bars.length);
-    highlight();
-  });
-  for (const button of chart.querySelectorAll("[data-series]")) {
-    button.addEventListener("click", () => {
-      plot.dataset.active = button.dataset.series;
-      for (const item of chart.querySelectorAll("[data-series]")) item.setAttribute("aria-pressed",String(item === button));
-    });
-  }
-  highlight();
 }
 bindChart();
+
+const one = s=>document.querySelector(s);
+function route() {
+  const target=document.getElementById(location.hash.slice(1));
+  const active=target?.closest("[data-screen]") || one("#analytics");
+  document.querySelectorAll("[data-screen]").forEach(el=>el.hidden=el!==active);
+  document.querySelectorAll("nav a").forEach(a=>{
+    const linked=document.getElementById(a.hash.slice(1));
+    if (active.contains(linked)) a.setAttribute("aria-current","page");
+    else a.removeAttribute("aria-current");
+  });
+  if (target?.matches("#work .workitem")) {
+    filter.value="all";
+    filter.dispatchEvent(new Event("change"));
+    target.scrollIntoView({block:"start"});
+  } else window.scrollTo(0,0);
+}
+window.addEventListener("hashchange",route);
+route();
+window.addEventListener("load",()=>requestAnimationFrame(route));
+const dialog=one("#editor");
+function openEditor(index,defaults={}) {
+  const ticket=[...document.querySelectorAll(".ticket")].find(t=>t.dataset.index===index);
+  const form=dialog.querySelector("form"), fields=form.elements;
+  form.reset();
+  form.dataset.index=index??"";
+  fields.action.value=ticket?.querySelector("[data-title]").textContent||defaults.add||"";
+  fields.skill.value=ticket?.dataset.skill||defaults.skill||"seo-tools-for-agents";
+  fields.due.value=ticket?.dataset.due||"";
+  fields.status.value=defaults.stage||ticket?.dataset.stage||"open";
+  fields.status.querySelector('[value="done"]').disabled=ticket?.dataset.stage!=="done";
+  fields.evidence.closest("label").hidden=!!ticket;
+  fields.evidence.value=defaults.notes||"";
+  form.querySelector("[role=status]").textContent="";
+  dialog.showModal();
+  fields.action.focus();
+}
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("button,a");
+  if (!b) return;
+  if (b.matches("[data-close]")) dialog.close();
+  if (b.matches("[data-edit],[data-add]")) openEditor(b.dataset.edit,b.dataset);
+  if (b.dataset.tab) showReport(b.dataset.tab);
+  if (b.dataset.slice) {
+    document.querySelectorAll("[data-slice]").forEach(t=>t.setAttribute("aria-pressed",String(t===b)));
+    for (const list of document.querySelectorAll("[data-rows]")) {
+      const rows=[...list.querySelectorAll("[data-filters]")];
+      rows.forEach(row=>row.hidden=!row.dataset.filters.split(" ").includes(b.dataset.slice));
+      list.querySelector("p").hidden=rows.some(row=>!row.hidden);
+    }
+  }
+  for (const [key,child] of [["series","line"],["list","rows"]]) {
+    if (!b.dataset[key]) continue;
+    const container=b.closest(".panel");
+    container.querySelectorAll("[data-"+key+"]").forEach(t=>t.setAttribute("aria-pressed",String(t===b)));
+    container.querySelectorAll("[data-"+child+"]").forEach(c=>c.hidden=c.dataset[child]!==b.dataset[key]);
+  }
+  if (b.id==="inspect") await save("inspect",{},b,b.closest("section").querySelector("[role=status]"));
+});
+for (const lane of document.querySelectorAll("[data-lane]")) {
+  if (!dialog) break;
+  lane.ondragstart=e=>{
+    const card=e.target.closest(".ticket");
+    if (card) e.dataTransfer.setData("application/x-task",card.dataset.index);
+  };
+  lane.ondragover=e=>{if(e.dataTransfer.types.includes("application/x-task")) e.preventDefault()};
+  lane.ondrop=e=>{
+    e.preventDefault();
+    const index=e.dataTransfer.getData("application/x-task");
+    if (!index) return;
+    if (lane.dataset.lane==="done") {
+      location.hash="task-"+index;
+      const outcome=document.getElementById("task-"+index).querySelector(".outcome");
+      if (outcome) {
+        outcome.open=true;
+        outcome.querySelector("select").value="done";
+        outcome.querySelector("textarea").focus();
+      }
+    } else openEditor(index,{stage:lane.dataset.lane});
+  };
+}
+async function save(api,data,button,status) {
+  button.disabled=true;
+  status.textContent=api==="inspect"?"Checking the focus page…":"Saving…";
+  try {
+    const res=await fetch(api,{method:"POST",headers:{"X-Workspace-Action":api,"Content-Type":"application/json"},body:JSON.stringify(data)});
+    if (!res.ok) throw Error(await res.text());
+    if (api==="plan" && location.hash!=="#timeline") location.hash="plan";
+    if (api==="sources") location.hash="analytics";
+    location.reload();
+  } catch(err) {
+    status.textContent=err.message;
+    button.disabled=false;
+  }
+}
+for (const form of document.querySelectorAll("[data-api]")) form.onsubmit=async e=>{
+  e.preventDefault();
+  const api=form.dataset.api, status=form.querySelector("[role=status]");
+  let data=Object.fromEntries(new FormData(form));
+  if (api==="plan") {
+    data.index=form.dataset.index===""?null:Number(form.dataset.index);
+    data.revision=form.dataset.revision;
+  }
+  if (api==="sources") data.reportDays=Number(data.reportDays);
+  if (api==="provider") {
+    try { data=JSON.parse(await data.file.text()); }
+    catch { status.textContent="Choose a valid provider JSON report.";return; }
+  }
+  await save(api,data,form.querySelector("[type=submit]"),status);
+};
+
 
 const request = document.querySelector("#request");
 const instructions = document.querySelector("#customize .handoff textarea");
@@ -113,12 +213,14 @@ async function updateReport(button, file) {
       const refreshed = next.getElementById(result.closest("article").id)?.querySelector(".event-results");
       if (refreshed) result.replaceChildren(...refreshed.childNodes);
     }
+    for (const [index,heading] of document.querySelectorAll("#sources .head span").entries())
+      heading.textContent=next.querySelectorAll("#sources .head span")[index].textContent;
     if (task) {
       button.disabled = false;
       status.textContent = task.querySelector(".event-results").textContent.trim()
         ? "Events checked. Compare the names below with the action you want to measure."
         : "Your connector returned no event report. Open GA4 Events or copy the task for your agent.";
-    } else panel.querySelector("button").focus();
+    } else panel.querySelector("button")?.focus();
     document.querySelector("#feedback").textContent = file ? "Report imported." : "Analytics refreshed.";
   } catch (error) {
     status.textContent = "Couldn’t update analytics. " + error.message;

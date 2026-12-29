@@ -8,6 +8,22 @@ On the first run, ask your agent to [build your private dashboard](skills/seo-to
 
 The **Search reports** section tracks keywords, compares pages by clicks or impressions and checks performance before and after published changes. Use your own Search Console data through verified imports or an authorized local Google connection.
 
+## Install a client dashboard from GitHub
+
+With Git and Node.js 22+ installed, run these commands in a local projects folder. Replace the client folder, priority URL and goal.
+
+```sh
+git clone https://github.com/GoliathMarketing89/seo-tools-for-agents-skills.git
+cd seo-tools-for-agents-skills
+node install.mjs ../my-client https://example.com/service "Increase qualified bookings"
+```
+
+Open the printed loopback URL. This copies all six skills into the client's `.agents/skills`, builds a private `seo-workspace/dashboard.html` and starts the interactive dashboard. The six initial milestones are proposals. Review them with your agent. The installer needs no package downloads, tracking scripts, public host or GitHub account for the customer. Keep the project outside your site's publish directory. Stop with Ctrl+C. To reopen from the client folder, run `node .agents/skills/seo-tools-for-agents/scripts/workspace.mjs serve seo-workspace`.
+
+**Data sources** lets you configure verified Google properties. Use an authorized Google connection for direct refresh or import an agent report. An additional provider adapter can refresh reports from connected tools. See [the setup guide](skills/seo-tools-for-agents/LOCAL-SETUP.md). No private data or tokens go to this repository.
+
+Use **Overview** to find pages and queries with impressions but no clicks, positions 4–20 or lost clicks. Create a task from the row, assign a due date in **90-day plan**, and record evidence in **Work log**. The **Timeline** groups upcoming work by 30-day period. **SEO tools** includes a direct HTTP check and tasks for the six installed skills.
+
 ## Install in Codex
 
 Clone this repository, then install the local plugin from the repository directory.

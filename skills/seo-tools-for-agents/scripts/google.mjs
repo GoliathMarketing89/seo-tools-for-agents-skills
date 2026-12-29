@@ -26,8 +26,9 @@ export async function googleReport(site, {includeEvents = false, tracking = empt
   const day = 86400000;
   const now = Date.now();
   const date = offset => new Date(now - offset * day).toISOString().slice(0,10);
-  const report = { page: site.page, from: date(31), through: date(4) };
-  const prior = { page: site.page, from: date(59), through: date(32) };
+  const days = [7,28,90].includes(site.reportDays) ? site.reportDays : 28;
+  const report = { page: site.page, from: date(days+3), through: date(4) };
+  const prior = { page: site.page, from: date(2*days+3), through: date(days+4) };
   const failures = [];
   const extra = [];
   if (site.searchConsoleProperty) {
@@ -46,6 +47,19 @@ export async function googleReport(site, {includeEvents = false, tracking = empt
       const measurements = ({clicks,impressions,position}) => ({clicks,impressions,position});
       async function breakdown(period) {
         const tasks = [];
+        if (tracking.sitewide) {
+          tasks.push(async () => {
+            const {rows=[]} = await search(period,["date"],null);
+            if (!rows.length) return;
+            const daily = rows.map(({keys,clicks,impressions})=>({date:keys[0],clicks,impressions})).sort((a,b)=>a.date.localeCompare(b.date));
+            const sum = field => daily.reduce((total,row)=>total+row[field],0);
+            period.gsc.site = {daily, clicks:sum("clicks"), impressions:sum("impressions")};
+          });
+          tasks.push(async () => {
+            const {rows=[]} = await search(period,["query"],null);
+            period.gsc.discovery = rows.map(r=>({query:r.keys[0],...measurements(r)}));
+          });
+        }
         if (tracking.keywords.length) tasks.push(async () => {
           const terms = tracking.keywords.map(q=>q.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
           const filter = {dimension:"query",operator:"includingRegex",expression:"(?i)^(" + terms.join("|") + ")$"};
@@ -83,12 +97,13 @@ export async function googleReport(site, {includeEvents = false, tracking = empt
     try {
       if (!/^\d+$/.test(String(site.ga4Property))) throw Error("Use the numeric GA4 property ID.");
       const organic = period => request("https://analyticsdata.googleapis.com/v1beta/properties/" + site.ga4Property + ":runReport", {
-        dateRanges: [{ startDate: period.from, endDate: period.through }], metrics: [{ name: "sessions" }],
+        dateRanges: [{ startDate: period.from, endDate: period.through }], metrics: [{ name: "sessions" }, { name: "keyEvents" }],
         dimensionFilter: { filter: { fieldName: "sessionDefaultChannelGroup", stringFilter: { matchType: "EXACT", value: "Organic Search" } } },
       }, token);
       const traffic = async period => {
         const row = (await organic(period)).rows?.[0];
         period.ga4 = row ? { property: site.ga4Property, organicSessions: Number(row.metricValues[0].value) } : { property: site.ga4Property, status: "no rows" };
+        if (row?.metricValues[1]?.value != null) period.ga4.organicKeyEvents = Number(row.metricValues[1].value);
         const totals = await request("https://analyticsdata.googleapis.com/v1beta/properties/" + site.ga4Property + ":runReport", {
           dateRanges: [{ startDate: period.from, endDate: period.through }],
           metrics: [{ name: "sessions" }, { name: "engagedSessions" }],

@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { dashboard } from "./dashboard.mjs";
-import { recordOutcome } from "./work-queue.mjs";
+import { planTask, stages, starterPlan, recordOutcome } from "./work-queue.mjs";
 import { dashboardAddress, serveDashboard } from "./dashboard-server.mjs";
 import { googleReport } from "./google.mjs";
-import { checkTracking, emptyTracking, updateTracking, mergeEdits, validateBreakdowns } from "./tracking.mjs";
+import { belongs, checkTracking, emptyTracking, updateTracking, mergeEdits, validateBreakdowns } from "./tracking.mjs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -56,6 +56,15 @@ async function pageCheck(page) {
   return { at: now(), status: response.status, observed, next };
 }
 
+function validateProvider(report) {
+  const text = v => typeof v === "string" && v.trim().length > 0;
+  if (!report || (report.note != null && typeof report.note !== "string") || ![report.title,report.source,report.period].every(text) ||
+      !Array.isArray(report.columns) || !report.columns.length || !report.columns.every(text) ||
+      !Array.isArray(report.rows) || report.rows.some(row => !Array.isArray(row) ||
+        row.length !== report.columns.length || row.some(v => v !== null && typeof v !== "string" && !Number.isFinite(v))))
+    throw Error("Check the provider report title, source, period, columns and rows.");
+}
+
 function validateEvidence(data, site) {
   if (data.page !== site.page) throw Error("The evidence belongs to a different priority page.");
   for (const field of ["from", "through"]) {
@@ -74,7 +83,17 @@ function validateEvidence(data, site) {
   }
   if (data.ga4 && (!/^\d+$/.test(String(site.ga4Property)) || String(data.ga4.property) !== String(site.ga4Property) || !validCount(data.ga4, "organicSessions"))) throw Error("Check the GA4 property and organic session count.");
   if (data.gsc?.position !== undefined && (!Number.isFinite(data.gsc.position) || data.gsc.position < 0)) throw Error("Check the average search position.");
-  const days = data.gsc?.daily;
+  if (data.gsc?.site !== undefined) {
+    const all = data.gsc.site;
+    if (!all || !["clicks","impressions"].every(k=>Number.isSafeInteger(all[k]) && all[k]>=0))
+      throw Error("Check site-wide counts.");
+  }
+  if (data.gsc?.discovery !== undefined) validateBreakdowns({queries:data.gsc.discovery},site);
+  const conversions = data.ga4?.organicKeyEvents;
+  if (conversions !== undefined && (!Number.isFinite(conversions) || conversions<0 || data.ga4.organicSessions == null))
+    throw Error("Check organic key events.");
+  for (const scope of [data.gsc,data.gsc?.site]) {
+  const days = scope?.daily;
   if (days !== undefined) {
     if (!Array.isArray(days) || days.length > 366 || days.some((d,i) =>
       !d || typeof d.date !== "string" || d.date < data.from || d.date > data.through ||
@@ -83,8 +102,9 @@ function validateEvidence(data, site) {
       !Number.isSafeInteger(d.impressions) || d.impressions < 0
     )) throw Error("Use unique, ascending Search Console dates within this report and nonnegative daily counts.");
     for (const key of ["clicks","impressions"]) {
-      if (days.reduce((total,d) => total + d[key],0) !== data.gsc[key]) throw Error("Daily " + key + " must match the page total.");
+      if (days.reduce((total,d) => total + d[key],0) !== scope[key]) throw Error("Daily " + key + " must match the page total.");
     }
+  }
   }
   const events = data.ga4?.events;
   if (events !== undefined && (!Array.isArray(events) || events.length > 100 || events.some(e => typeof e?.name !== "string" || !e.name.trim() || !Number.isSafeInteger(e.count) || e.count < 0))) throw Error("Check the GA4 event names and counts.");
@@ -181,20 +201,20 @@ function storeReport(report, site, previous) {
   write("evidence.json", json(report));
 }
 
-function dashboardHtml(site, mode = "snapshot") {
+function dashboardHtml(site, mode = "snapshot", provider = false) {
   const files = existsSync(path("checks")) ? readdirSync(path("checks")).filter(n => n.endsWith(".json")).sort().reverse() : [];
   const checks = files.slice(0, 8).map(n => read(join("checks", n)));
   const evidence = existsSync(path("evidence.json")) ? read("evidence.json") : null;
   if (evidence) validateEvidence(evidence, site);
   const jobs = read("work.json");
-  if (!Array.isArray(jobs) || jobs.some(job => !job || !["open","needs approval","done"].includes(job.status) || !job.action || !job.evidence)) throw Error("Each work.json entry needs status, action and evidence. See the workspace guide.");
+  if (!Array.isArray(jobs) || jobs.some(job => !job || !stages.includes(job.status) || !job.action || !job.evidence)) throw Error("Each work.json entry needs status, action and evidence. See the workspace guide.");
   const schedule = existsSync(path("schedule.json")) ? read("schedule.json") : null;
   let custom = [];
   if (existsSync(path("custom-reports.json"))) {
     try { custom = read("custom-reports.json"); }
     catch { custom = null; }
   }
-  return dashboard({site, mode, jobs, evidence, previous:comparison(evidence,site), custom, checks, schedule,
+  return dashboard({site, mode, provider, jobs, evidence, previous:comparison(evidence,site), custom, checks, schedule,
     tracking:trackingFor(site), savedEdits:editResults(site), address:dashboardAddress(root),
     monitoring:existsSync(path("monitoring.json")) ? read("monitoring.json") : null});
 }
@@ -208,7 +228,14 @@ function saveReport(report, site, previous) {
 
 try {
   if (!directory) throw Error("Usage: node workspace.mjs init FOLDER URL GOAL | refresh FOLDER | import FOLDER REPORT.json | render FOLDER");
-  if (action === "init") init();
+  if (action === "init" || action === "setup") {
+    const fresh = !existsSync(path("site.json"));
+    init();
+    if (fresh && action === "setup") {
+      write("work.json",json(starterPlan(read("site.json"))));
+      write("tracking.json",json({...emptyTracking(),sitewide:true}));
+    }
+  }
   const site = read("site.json");
   pageUrl(site.page);
   if (action === "scheduled") {
@@ -222,16 +249,57 @@ try {
     write("schedule.json",json({name,verifiedAt:now(),nextRun,scope}));
     await refresh(site);
   }
-  else if (action === "serve") {
-    await serveDashboard(root, args, {
+  else if (action === "serve" || action === "setup") {
+    if (action === "setup") render(site);
+    await serveDashboard(root, action === "setup" ? [] : args, {
       mode: () => read("site.json").googleAuth === "application-default" ? "google" : "import",
-      html: mode => dashboardHtml(read("site.json"), mode),
+      html: (mode, provider) => dashboardHtml(read("site.json"), mode, provider),
       save: report => saveReport(report, read("site.json")),
       tracking: input => {
         const selected = read("site.json");
         const state = updateTracking(trackingFor(selected),selected,input);
         write("tracking.json",json(state));
         render(selected);
+      },
+      plan: input => {
+        write("work.json", json(planTask(read("work.json"),input,now())));
+        render(read("site.json"));
+      },
+      inspect: async () => {
+        const selected = read("site.json");
+        const check = await pageCheck(selected.page);
+        mkdirSync(path("checks"), { recursive:true });
+        write(join("checks", check.at.replaceAll(":", "-") + "-" + randomUUID() + ".json"), json(check));
+        render(selected);
+      },
+      provider: input => {
+        const selected = read("site.json");
+        const updates = Array.isArray(input) ? input : [input];
+        if (!updates.length) throw Error("No provider reports received.");
+        let reports = existsSync(path("custom-reports.json")) ? read("custom-reports.json") : [];
+        reports.forEach(validateProvider);
+        for (const report of updates) {
+          if (report?.page !== selected.page) throw Error("This report belongs to another project.");
+          validateProvider(report);
+          const {title,source,period,columns,rows,note} = report;
+          reports = reports.filter(r=>r.source!==source || r.title!==title || r.period!==period);
+          reports.unshift({title,source,period,columns,rows,note});
+        }
+        write("custom-reports.json",json(reports));
+        render(selected);
+      },
+      sources: async ({searchConsoleProperty,ga4Property,reportDays,googleAuth}) => {
+        const selected = read("site.json");
+        if (![7,28,90].includes(reportDays) || !["agent-import","application-default"].includes(googleAuth))
+          throw Error("Choose a reporting period and connection method.");
+        const next = {...selected,reportDays,googleAuth,searchConsoleProperty:searchConsoleProperty.trim() || null,
+          ga4Property:ga4Property.trim() || null};
+        if (next.ga4Property && !/^\d+$/.test(next.ga4Property)) throw Error("Use a numeric GA4 property ID.");
+        if (next.searchConsoleProperty && !belongs(next.page,next)) throw Error("Choose the matching Search Console property.");
+        if (existsSync(path("evidence.json"))) validateEvidence(read("evidence.json"),next);
+        trackingFor(next);
+        write("site.json",json(next));
+        render(next);
       },
       outcome: input => {
         const jobs = recordOutcome(read("work.json"), input, now());

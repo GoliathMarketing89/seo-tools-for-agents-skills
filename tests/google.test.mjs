@@ -48,7 +48,15 @@ test("Google reads two adjacent periods, tolerates missing daily rows and preser
   const pages=calls.filter(c=>c.dimensions?.[0]==="page");
   assert.equal(pages.length,2);
   assert.ok(pages.every(c=>c.rowLimit===25000 && !c.dimensionFilterGroups));
-  const queries=calls.filter(c=>c.dimensions?.[0]==="query");
+  const queries=calls.filter(c=>c.dimensions?.[0]==="query" && c.dimensionFilterGroups);
+  assert.equal(calls.filter(c=>c.dimensions?.[0]==="query" && !c.dimensionFilterGroups).length,2);
+  assert.equal(result.report.gsc.site.impressions,17);
+  assert.equal(result.previous.gsc.site.daily.length,1);
+  assert.equal(result.report.ga4.organicKeyEvents,5);
+  assert.ok(calls.filter(c=>c.dimensionFilter).every(c=>c.metrics[1].name==="keyEvents" &&
+    c.dimensionFilter.filter.stringFilter.value==="Organic Search"));
+  const weekly=await googleReport({...site,reportDays:7});
+  assert.equal(Date.parse(weekly.report.from)-Date.parse(weekly.previous.from),7*86400000);
   assert.equal(queries.length,2);
   assert.equal(queries[0].dimensionFilterGroups[0].filters[0].expression,"(?i)^(c\\+\\+|local \\(seo\\))$");
   assert.equal(result.report.gsc.edits[0].before.through,"2024-02-29");

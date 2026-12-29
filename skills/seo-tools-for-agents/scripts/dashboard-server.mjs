@@ -26,9 +26,14 @@ async function uploadedReport(req,limit=65536) {
 
 export async function serveDashboard(folder, args, actions) {
   const address = new URL(dashboardAddress(folder));
-  const [flag, executable, ...parameters] = args;
-  if (args.length && (flag !== "--connector" || !executable || !isAbsolute(executable)))
+  const boundary = args.indexOf("--provider");
+  const [provider,...providerArgs] = boundary < 0 ? [] : args.slice(boundary+1);
+  if (boundary >= 0 && (!provider || !isAbsolute(provider)))
+    throw Error("Use --provider with a trusted absolute executable path and its fixed arguments.");
+  const [flag, executable, ...parameters] = boundary < 0 ? args : args.slice(0,boundary);
+  if ((boundary < 0 ? args.length : boundary) && (flag !== "--connector" || !executable || !isAbsolute(executable)))
     throw Error("Use --connector followed by the absolute executable path and its fixed local arguments.");
+  const html = mode => actions.html(mode,Boolean(provider));
   const getMode = () => executable ? "connector" : actions.mode();
   let updating = false;
   const server = createServer(async (req, res) => {
@@ -42,19 +47,29 @@ export async function serveDashboard(folder, args, actions) {
     if (req.headers.host !== address.host) return send(403,"Use the printed local dashboard address.");
     try {
       const mode = getMode();
-      if (req.method === "GET" && req.url === address.pathname) return send(200,actions.html(mode),"text/html");
+      if (req.method === "GET" && req.url === address.pathname) return send(200,html(mode),"text/html");
       const route = address.pathname + (mode === "import" ? "import" : "refresh");
+      const extra = ["plan","inspect","sources","provider"].find(name => req.url === address.pathname + name && typeof actions[name] === "function");
+      const sync = provider && req.url === address.pathname + "sync-provider";
       const scheduling = req.url === address.pathname + "schedule" && typeof actions.schedule === "function";
       const saving = req.url === address.pathname + "outcome" && typeof actions.outcome === "function";
       const tracking = req.url === address.pathname + "tracking" && typeof actions.tracking === "function";
-      if ((!tracking && !saving && !scheduling && req.url !== route) || req.method !== "POST") return send(404,"Unknown workspace action.");
-      const expected = tracking ? "tracking" : saving ? "outcome" : scheduling ? "schedule" : "analytics";
+      if ((!sync && !extra && !tracking && !saving && !scheduling && req.url !== route) || req.method !== "POST") return send(404,"Unknown workspace action.");
+      const expected = sync ? "sync-provider" : extra || (tracking ? "tracking" : saving ? "outcome" : scheduling ? "schedule" : "analytics");
       if (req.headers.origin !== address.origin || req.headers["x-workspace-action"] !== expected)
         return send(403,"Refresh from the open local dashboard.");
       if (updating) return send(409,"A refresh is already running. Try again when it finishes.");
       updating = true;
       try {
-        if (tracking) await actions.tracking(await uploadedReport(req));
+        if (sync) {
+          let reports;
+          try {
+            const {stdout} = await execute(provider,providerArgs,{cwd:folder,windowsHide:true,timeout:120000,maxBuffer:8*1024*1024});
+            reports = JSON.parse(stdout);
+          } catch { throw Error("Provider failed. Check local adapter access and its JSON output."); }
+          await actions.provider(reports);
+        } else if (extra) await actions[extra](await uploadedReport(req,extra === "provider" ? 8*1024*1024 : 65536));
+        else if (tracking) await actions.tracking(await uploadedReport(req));
         else if (saving) await actions.outcome(await uploadedReport(req));
         else if (scheduling) await actions.schedule(await uploadedReport(req));
         else if (mode === "import") actions.save(await uploadedReport(req,8*1024*1024));
@@ -62,7 +77,7 @@ export async function serveDashboard(folder, args, actions) {
           try { await execute(executable,parameters,{cwd:folder,windowsHide:true,timeout:150000}); }
           catch { throw Error("The local connector failed. Check its Google access and try again."); }
         } else await actions.refresh();
-        send(200,actions.html(mode),"text/html");
+        send(200,html(mode),"text/html");
       } finally { updating = false; }
     } catch (error) { send(400,error.message); }
   });

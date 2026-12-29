@@ -27,3 +27,21 @@ test("dashboard reads the connector once per refresh and keeps imports distinct"
   assert.deepEqual(saved,{sample:true});
   assert.equal(reads,1);
 });
+
+test("only the approved provider command can populate other data sources", async t => {
+  const {mkdtempSync,rmSync}=await import("node:fs");
+  const {tmpdir}=await import("node:os");
+  const {join}=await import("node:path");
+  const folder=mkdtempSync(join(tmpdir(),"stfa-provider-"));
+  const address=dashboardAddress(folder);
+  let report;
+  const server=await serveDashboard(folder,["--provider",process.execPath,"-e",'console.log(JSON.stringify([{source:"test"}]))'],{
+    mode:()=>"import",html:(_,available)=>String(available),provider:input=>{report=input;}
+  });
+  t.after(()=>{server.close();rmSync(folder,{recursive:true,force:true});});
+  const post=origin=>fetch(address+"sync-provider",{method:"POST",headers:{Origin:origin,"X-Workspace-Action":"sync-provider"}});
+  assert.equal((await post("https://example.com")).status,403);
+  assert.equal(report,undefined);
+  assert.equal(await (await post(new URL(address).origin)).text(),"true");
+  assert.deepEqual(report,[{source:"test"}]);
+});

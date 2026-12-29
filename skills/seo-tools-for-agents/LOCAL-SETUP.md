@@ -2,6 +2,24 @@
 
 Use this workflow when someone asks to set up ongoing SEO for a site. For a one-off question, run the relevant skill directly. Complete setup in a local project the owner controls. If this chat cannot write local files, give the owner a continuation prompt for their local agent containing the site, goal and progress.
 
+## First run and updates
+
+When installing for ongoing site reporting, use the bundled `scripts/workspace.mjs` to run `node workspace.mjs setup seo-workspace https://example.com/service "Increase qualified bookings"` with the actual site and goal. This builds the snapshot and serves the local dashboard in one step. Give the owner the printed link. Fresh setup proposes six dated tasks and enables property-wide reporting. Review these proposals against the business, replace generic tasks with evidence-based actions and keep their due dates relevant. The board does not schedule or execute work. For a page-only request, use the narrower init workflow below. Reuse existing workspaces and preserve their data and reporting preferences.
+
+From the GitHub clone, `node install.mjs PROJECT URL "GOAL"` also installs the project skills. For a client using an older copy, back up any local skill changes and update the bundled skill directory as a unit, then render the existing workspace. Keep site data and local credentials out of the clone and any public web root.
+
+**Overview** uses site totals when supplied and otherwise labels the focus page. The Google refresh reads Web results and GA4 Organic Search over adjacent 7, 28 or 90 day windows ending four days ago. Change the window in **Data sources** and refresh. Import dates come from the file. If a metric is unavailable, omit it. Google may omit rows and reporting time zones differ.
+
+For a verified agent import, include the following optional data alongside the exact-page fields shown below.
+
+- With page reports enabled, supply `gsc.site` containing property-level clicks, impressions and optional daily rows in the same format as page daily data. Read the unfiltered property by date. Never sum URL or query rows to get site totals. Supply `gsc.discovery` with property query rows in the same format as `gsc.queries`. Preserve tracked keywords separately. Direct reads use the default query row limit and up to 25,000 URLs. Opportunity lists show up to ten matching rows.
+- Use `ga4.organicKeyEvents` for GA4 keyEvents filtered to sessionDefaultChannelGroup equal to Organic Search. These are event counts, which can include repeated actions. Verify the configured event before describing leads or sales.
+- Use `due` in YYYY-MM-DD local time for work items. The board accepts open, in progress, needs approval and done. A recorded finding is required to complete a card in the UI. Keep the original evidence, next steps and findings.
+
+### Additional data providers
+
+On **Data sources**, import a JSON object or array of the custom table format below. Include a `page` field matching the exact workspace URL in each object. The same source, title and period replaces that table. Other periods stay available. For a live adapter, launch with `node workspace.mjs serve seo-workspace --provider /absolute/path/to/node /absolute/path/to/provider.mjs`. Select **Refresh provider reports**. A trusted local adapter runs with the workspace as its working directory, reads site.json, queries the owner's authorized tools and prints the same JSON to stdout. Keep credentials in the adapter's own secret store. Only output intended report data. The adapter must finish within 120 seconds and return at most 8 MB. Place --provider after any --connector arguments. Provider refresh is independent of the Google schedule.
+
 ## Establish the job
 
 Read the website and existing project brief. Reuse known information. Confirm which outcome matters (for example booked furnace repairs), the priority service or product, the market and what counts as a conversion. Ask only for missing decisions. Choose an actual priority page from the site. Check for existing Search Console, Analytics and research connections before suggesting a new account. The public directory MCP supplies workflows.
@@ -33,7 +51,7 @@ Set the confirmed identifiers in the generated `site.json` fields `searchConsole
       "ga4": { "property": "123456", "organicSessions": 12, "totalSessions": 52, "engagedSessions": 34 }
     }
 
-For unattended Google refreshes, use a local authorized-user Google Application Default Credentials file with read-only Search Console and Analytics scopes and enabled APIs. Set `googleAuth` to `application-default` in site.json and run refresh under the same user that will run the schedule. The runner reads the standard gcloud ADC location or GOOGLE_APPLICATION_CREDENTIALS. It requests a rolling 28-day window ending four days ago. Keep credentials outside the project. An agent-only connector does not grant these credentials to a desktop scheduler. In agent-import mode the public check refreshes and the Google figures keep their reporting dates until a new import.
+For unattended Google refreshes, use a local authorized-user Google Application Default Credentials file with read-only Search Console and Analytics scopes and enabled APIs. Set `googleAuth` to `application-default` in site.json and run refresh under the same user that will run the schedule. The runner reads the standard gcloud ADC location or GOOGLE_APPLICATION_CREDENTIALS. By default it requests a rolling 28-day window ending four days ago. Keep credentials outside the project. An agent-only connector does not grant these credentials to a desktop scheduler. In agent-import mode the public check refreshes and the Google figures keep their reporting dates until a new import.
 
 ## Compare search performance
 
@@ -43,9 +61,9 @@ For an interactive daily chart, include `gsc.daily` with one object per reported
 
 ## Search reports
 
-Use the live dashboard’s **Reports** link. Under **Keywords**, track up to 25 exact search terms for the property. Under **Winners & losers**, enable property-wide page reporting and choose clicks or impressions. Use **Change log** to record the actual publication date (Search Console Pacific time), URL and change. Put same-day edits to one URL in a single note. Keep proposed work in the queue until publication. Enable only the scope the owner requests. Saving these settings does not start a schedule.
+Use the live dashboard’s **Search reports** link. Under **Keywords**, track up to 25 exact search terms for the property. Under **Winners & losers**, enable property-wide page reporting and choose clicks or impressions. Use **Change log** to record the actual publication date (Search Console Pacific time), URL and change. Put same-day edits to one URL in a single note. Keep proposed work in the queue until publication. Enable only the scope the owner requests. Saving these settings does not start a schedule.
 
-Use the existing refresh or import workflow after saving. Direct Google refreshes use finalized Web data, the current 28-day period and the preceding 28 days. Average position describes the property's appearances in search. A fixed-location rank check needs a different data source. The page report ranks the top ten gains and losses from URLs present in both periods. Search Console can omit rows. Keep missing rows distinct from zero. [Search Analytics reference](https://developers.google.com/webmaster-tools/v1/searchanalytics/query).
+Use the existing refresh or import workflow after saving. Direct Google refreshes use finalized Web data, the selected period and the preceding equal period. Average position describes the property's appearances in search. A fixed-location rank check needs a different data source. The page report ranks the top ten gains and losses from URLs present in both periods. Search Console can omit rows. Keep missing rows distinct from zero. [Search Analytics reference](https://developers.google.com/webmaster-tools/v1/searchanalytics/query).
 
 For an agent import, read the local `tracking.json` if present. It stores `keywords` (lowercase strings), `sitewide` (boolean) and `changes` (objects with page, date and note). Keep the normal exact-page GSC totals. Include these optional fields inside `gsc` as authorized, in both imports. Example fragments below are illustrative.
 
@@ -87,7 +105,7 @@ Choose a search question the owner can act on. Look for a relevant query gaining
 
 Use the available evidence to choose the first job. If Google cannot index the most important service page, investigate indexing. If relevant customers already reach the page and bookings cannot be measured, verify booking tracking. If the owner is considering a new service and market data could change the decision, try their existing provider first. Obtain approval for a quoted paid lookup. Start with the [provider comparison](https://seotoolsforagents.com/compare/seo-data-providers).
 
-Run the check yourself. Append a real entry to `work.json`, preserving existing entries. Each entry has `status` (open, needs approval or done), `action`, dated `evidence`, and optionally `recheck` (what to compare and when). Record the completed check separately from any proposed fix. When there is a next step, add an open task with its specialist, the affected page and a concrete next action. Mark changes that need the owner’s decision as needs approval. Run `node workspace.mjs render seo-workspace` and inspect the dashboard. On the next session, read site.json, work.json, the latest check and the evidence dates before choosing another job.
+Run the check yourself. Append a real entry to `work.json`, preserving existing entries. Each entry has `status` (open, in progress, needs approval or done), `action`, dated `evidence`, and optionally `recheck` (what to compare and when). Record the completed check separately from any proposed fix. When there is a next step, add an open task with its specialist, the affected page and a concrete next action. Mark changes that need the owner’s decision as needs approval. Run `node workspace.mjs render seo-workspace` and inspect the dashboard. On the next session, read site.json, work.json, the latest check and the evidence dates before choosing another job.
 
 Give each open task a concrete `nextStep` the owner or agent can carry out. For an event-measurement task set `check` to `ga4-events`. The connected dashboard can then fetch up to 100 event names and counts for the report dates. An import or custom connector can supply the same information in `ga4.events` as objects with `name` and `count`. Distinguish evidence that an event exists from a controlled test that verifies what triggers it.
 
