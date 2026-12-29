@@ -288,6 +288,34 @@ function planner(jobs,live,address) {
 function sourcePanel(site,mode,evidence,custom,address,provider) {
   const live = mode!=="snapshot";
   const state = (report,id)=>report ? report.status==="no rows"?"No rows · "+evidence.through:"Report through "+evidence.through : id?"Awaiting report":"Not configured";
+  const linked=site.googleAuth==="google-mcp";
+  const ranges=[7,28,90].map(days=>`<option value="${days}" ${(site.reportDays||28)===days?"selected":""}>${days} days</option>`).join("");
+  const google = live && mode!=="connector" ? `<section class="panel google-box" id="google-connect" data-linked="${linked}">
+    <div class="head"><h2>Google for SEO</h2><span class="badge" id="google-state">Checking setup…</span></div>
+    <p>Use one Google sign-in for the dashboard and your project agent. Both can read reports from the selected properties. Neither can edit them.</p>
+    <div class="google-properties"><div><small>Search Console</small><strong>${esc(site.searchConsoleProperty||"Choose a site")}</strong></div>
+      <div><small>Analytics 4</small><strong>${esc(site.ga4Property||"Choose a property")}</strong></div></div>
+    <div id="google-signin" hidden>
+      <details id="google-desktop"><summary>Desktop app settings</summary>
+        <p>Choose your Google Cloud Desktop OAuth client JSON if the app hasn't been configured. This file stays on this computer. Never upload a service account key.</p>
+        <label>Google desktop client JSON<input id="google-file" type="file" accept=".json,application/json"></label>
+        <a href="https://github.com/GoliathMarketing89/seo-tools-for-agents-skills/blob/main/GOOGLE.md" rel="noreferrer" target="_blank">Google app setup guide ↗</a>
+      </details>
+      <div class="task-actions"><button id="google-start">${linked?"Reconnect Google":"Connect Google"}</button>
+        ${linked?'<button id="google-test" class="secondary">Refresh via MCP</button><button id="google-disconnect" class="quiet">Disconnect</button>':""}</div>
+      ${linked?`<form id="google-window"><label>Next reporting window<select name="reportDays">${ranges}</select></label><button class="secondary">Save period</button></form>
+      <p class="note">Disconnect removes local access and keeps saved reports. To revoke Google's grant, <a href="https://myaccount.google.com/connections" target="_blank" rel="noreferrer">manage Google permissions ↗</a>.</p>`:""}
+    </div>
+    <form id="google-choose" hidden>
+      <h3>Choose properties for ${esc(new URL(site.page).hostname)}</h3>
+      <label>Search Console<select name="searchConsoleProperty" required></select></label>
+      <label>Analytics 4 · Confirm the correct client<select name="ga4Property" required></select></label>
+      <label>Compare with the previous period<select name="reportDays">${ranges}</select></label>
+      <div class="task-actions"><button type="submit">Verify and load reports</button><button type="button" class="quiet" id="google-cancel">Cancel</button></div>
+    </form>
+    <p role="status" aria-live="polite" id="google-feedback"></p>
+    <p class="note">Agent server · <code>stfa-google</code> · After installation, reopen your trusted project and allow the local MCP server. Ask your agent to run <code>seo_google_status</code>.</p>
+  </section>` : "";
   const config = mode==="connector" ? "<p>This workspace uses a local adapter. It controls the reporting dates and permissions.</p>" :
     `<form data-api="sources"><label>Search Console property<input name="searchConsoleProperty" placeholder="sc-domain:example.com" value="${esc(site.searchConsoleProperty||"")}"></label>
     <label>GA4 property ID<input name="ga4Property" inputmode="numeric" value="${esc(site.ga4Property||"")}"></label>
@@ -295,10 +323,10 @@ function sourcePanel(site,mode,evidence,custom,address,provider) {
     <label>Direct Google reporting window<select name="reportDays">${[7,28,90].map(d=>`<option value="${d}" ${(site.reportDays||28)===d?"selected":""}>${d} days</option>`).join("")}</select></label>
     <p class="note">Use verified properties. Direct refresh needs Google Application Default Credentials on this computer. Saving settings does not grant access or refresh data.</p>
     <button type="submit">Save settings</button><p role="status"></p></form>`;
-  return `<div data-screen id="sources"><h1>Data sources</h1>
+  return `<div data-screen id="sources"><h1>Connections</h1>${google}
     <section class="panel"><div class="head"><h2>Google Search Console</h2><span>${state(evidence?.gsc,site.searchConsoleProperty)}</span></div>
     <div class="head"><h2>Google Analytics 4</h2><span>${state(evidence?.ga4,site.ga4Property)}</span></div>
-    ${live?config:`<a href="${esc(address)}#sources">Configure live dashboard</a>`}</section>
+    ${live?(mode==="connector"?config:linked?"":'<details><summary>Manual import or existing Google credentials</summary>'+config+'</details>'):`<a href="${esc(address)}#sources">Configure live dashboard</a>`}</section>
     <section class="panel"><h2>Other connected tools</h2>
     ${provider?'<form data-api="sync-provider"><button type="submit">Refresh provider reports</button><p role="status"></p></form>':""}
     <p>Use a dated report from a research tool, rank tracker or CRM. An agent or local adapter must refresh these reports separately.</p>
@@ -346,15 +374,15 @@ export function dashboard({site,provider,evidence,previous,custom=[],jobs,checks
     <div class="project">${esc(site.companyName||page.host)}<small>${live?"Private workspace":"Offline snapshot"}</small></div>
     <nav aria-label="Workspace"><small>Performance</small>${nav("analytics","Overview")}${nav("reports","Search reports")}
     <small>Workspace</small>${nav("plan","90-day plan")}${nav("timeline","Timeline")}${nav("work","Work log")}${nav("tools","SEO tools")}
-    <small>Settings</small>${nav("sources","Data sources")}${nav("schedule","Schedule")}${nav("customize","Customize")}</nav>
-    <div class="local">${live?"Local dashboard":"Read-only copy"} · v1.13</div></aside>
+    <small>Settings</small>${nav("sources","Connections")}${nav("schedule","Schedule")}${nav("customize","Customize")}</nav>
+    <div class="local">${live?"Local dashboard":"Read-only copy"} · v1.14</div></aside>
   <main><div class="topbar"><span>${esc(page.host)}</span><span>Focus page <a href="${esc(site.page)}" target="_blank" rel="noreferrer">${esc(page.pathname+page.search)} ↗</a></span></div>
   <div id="analytics" data-screen><div class="head"><div><h1>SEO overview</h1><p class="sub">${dates}</p></div><div class="controls">${button}</div></div>
   <div id="feedback" role="status"></div>
   ${current?.googleError?`<p class="tip">${esc(current.googleError)}</p>`:""}
   ${current && (current.status==null || current.status>=400 || /noindex/i.test(current.observed))?'<p class="tip">Check the focus page response in <a href="#tools">SEO tools</a>.</p>':""}
   ${evidence && Date.parse(evidence.through)<Date.now()-10*86400000?'<p class="tip">This report ends more than 10 days ago. Refresh it before deciding what changed.</p>':""}
-  ${!evidence ? `<section class="panel welcome"><h2>Connect your results</h2><p>Choose your Google properties in <a href="#sources">Data sources</a> or have your agent bring in verified reports. Your plan and tools are ready.</p>${agentHandoff(setup,"Copy report request")}</section>`:""}
+  ${!evidence ? `<section class="panel welcome"><h2>Connect your results</h2><p>Sign in once under <a href="#sources">Connections</a> to share read-only Google reports with your agent or have your agent bring in verified reports. Your plan and tools are ready.</p><div class="task-actions"><a class="btn" href="#sources">Set up Google</a>${agentHandoff(setup,"Copy report request")}</div></section>`:""}
   <div class="kpis">${metric("Search clicks",search?.clicks,prior?.clicks)}${metric("Impressions",search?.impressions,prior?.impressions)}${metric("Organic sessions",ga4?.organicSessions,before?.organicSessions)}${metric("Organic key events",ga4?.organicKeyEvents,before?.organicKeyEvents)}</div>
   <div class="scopes"><span>Search Console · ${scope} · ${summary(search)}</span><span>GA4 · Organic Search · All pages</span></div>
   ${evidence && (!search || !ga4 || search.clicks==null || ga4.organicKeyEvents==null)?'<p class="note">A dash means no reported value. Check <a href="#sources">data sources</a> for missing metrics.</p>':""}

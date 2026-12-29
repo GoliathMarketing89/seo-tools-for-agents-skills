@@ -20,7 +20,9 @@ node install.mjs ../my-client https://example.com/service "Increase qualified bo
 
 Open the printed loopback URL. This copies all six skills into the client's `.agents/skills`, builds a private `seo-workspace/dashboard.html` and starts the interactive dashboard. The six initial milestones are proposals. Review them with your agent. The installer needs no package downloads, tracking scripts, public host or GitHub account for the customer. Keep the project outside your site's publish directory. Stop with Ctrl+C. To reopen from the client folder, run `node .agents/skills/seo-tools-for-agents/scripts/workspace.mjs serve seo-workspace`.
 
-**Data sources** lets you configure verified Google properties. Use an authorized Google connection for direct refresh or import an agent report. An additional provider adapter can refresh reports from connected tools. See [the setup guide](skills/seo-tools-for-agents/LOCAL-SETUP.md). No private data or tokens go to this repository.
+Open **Connections → Connect Google**. Select a Search Console site and a GA4 property, then verify the first report. The local `stfa-google` MCP server shares that read-only connection with your project agent. Reopen the trusted project and allow the server when prompted. Without a preconfigured Google app, supply a Google Desktop OAuth client JSON first. [Google setup and troubleshooting](GOOGLE.md) covers the app, scopes, agent configuration, storage and disconnect. You can still import reports or use an existing adapter without signing in.
+
+The installer writes project-level Codex and Claude Code configuration. It does not register a global MCP server. Existing settings are preserved. Updating an unmodified 1.13 installation uses the same installer command and keeps reports and tasks. Back up customizations before upgrading.
 
 Use **Overview** to find pages and queries with impressions but no clicks, positions 4–20 or lost clicks. Create a task from the row, assign a due date in **90-day plan**, and record evidence in **Work log**. The **Timeline** groups upcoming work by 30-day period. **SEO tools** includes a direct HTTP check and tasks for the six installed skills.
 

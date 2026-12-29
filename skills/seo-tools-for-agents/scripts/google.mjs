@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import { emptyTracking, windows } from "./tracking.mjs";
 
-async function request(url, body, token) {
+export async function request(url, body, token) {
   const response = await fetch(url, {
-    method: "POST", signal: AbortSignal.timeout(30000),
+    method: body === undefined ? "GET" : "POST", redirect:"error", signal: AbortSignal.timeout(30000),
     headers: token ? { authorization: "Bearer " + token, "content-type": "application/json" } : undefined,
     body: token ? JSON.stringify(body) : body,
   });
@@ -13,7 +13,7 @@ async function request(url, body, token) {
   return response.json();
 }
 
-export async function googleReport(site, {includeEvents = false, tracking = emptyTracking(), savedEdits = []} = {}) {
+async function adcToken() {
   const gcloud = process.env.CLOUDSDK_CONFIG || (process.platform === "win32"
     ? join(process.env.APPDATA, "gcloud") : join(homedir(), ".config", "gcloud"));
   const credentials = JSON.parse(await readFile(process.env.GOOGLE_APPLICATION_CREDENTIALS || join(gcloud, "application_default_credentials.json"), "utf8"));
@@ -23,6 +23,12 @@ export async function googleReport(site, {includeEvents = false, tracking = empt
     grant_type: "refresh_token", client_id: credentials.client_id, client_secret: credentials.client_secret, refresh_token: credentials.refresh_token,
   }));
   if (!token) throw Error("Google did not return an access token.");
+  return token;
+}
+
+export async function googleReport(site, {includeEvents = false, tracking = emptyTracking(), savedEdits = [], accessToken} = {}) {
+  if (site.googleAuth === "google-mcp" && !accessToken) throw Error("Reconnect Google in Connections.");
+  const token = accessToken || await adcToken();
   const day = 86400000;
   const now = Date.now();
   const date = offset => new Date(now - offset * day).toISOString().slice(0,10);

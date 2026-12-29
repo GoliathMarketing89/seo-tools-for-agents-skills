@@ -196,3 +196,14 @@ dialog::backdrop{background:#0b1a3655}
 
 .examples [data-slice]{font-size:12px;padding:6px 10px}
 .examples [aria-pressed=true]{background:var(--light);border-color:#86a6f8}
+
+.google-properties{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin:20px 0}
+.google-properties>div{display:grid;gap:4px;padding:15px;border:1px solid var(--line);border-radius:10px;background:#f7f9fc}
+.google-properties small{font-weight:600;color:var(--muted)}
+.google-box details{padding:12px 0;border-top:1px solid var(--line)}
+.google-box label{margin:9px 0}
+.google-box .note{margin-top:15px}
+.google-box .task-actions{gap:14px}
+.google-box #google-disconnect{color:#ac324b}
+.google-box #google-feedback{font-weight:600}
+.google-box select{width:100%}

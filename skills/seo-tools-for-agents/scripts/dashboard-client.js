@@ -337,3 +337,84 @@ document.querySelector("#work").addEventListener("submit", async event => {
     button.disabled = false;
   }
 });
+
+const googlePanel=one("#google-connect");
+if (googlePanel) {
+  const start=one("#google-signin"), choose=one("#google-choose");
+  const state=one("#google-state"), message=one("#google-feedback");
+  const linked=googlePanel.dataset.linked==="true";
+  let ticket;
+  async function call(action,input={}) {
+    const path="google-"+action;
+    const response=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-Workspace-Action":path},body:JSON.stringify(input)});
+    if (!response.ok) throw Error(await response.text());
+    return response.json();
+  }
+  function bind(element,event,work) {
+    if (!element) return;
+    element.addEventListener(event,async e=>{
+      e.preventDefault();
+      const button=element.matches("form")?element.querySelector("button"):element;
+      if (button.disabled) return;
+      button.disabled=true;
+      message.textContent="";
+      try { await work(); }
+      catch(err) { message.textContent=err.message; }
+      finally { button.disabled=false; }
+    });
+  }
+  function reload(hash="sources") { location.hash=hash; location.reload(); }
+  bind(one("#google-start"),"click",async()=>{
+    const file=one("#google-file").files[0];
+    let client;
+    if (file) {
+      if (file.size>32000) throw Error("Choose a Google Desktop app JSON under 32 KB.");
+      try {client=JSON.parse(await file.text());} catch {throw Error("Choose a valid Google Desktop app JSON.");}
+      if (!client?.installed?.client_id) throw Error("Only Google Desktop OAuth client files are supported.");
+      client={installed:{client_id:client.installed.client_id,client_secret:client.installed.client_secret}};
+    }
+    const result=await call("start",{client});
+    if (new URL(result.url).origin!=="https://accounts.google.com") throw Error("Unexpected sign-in address.");
+    location.assign(result.url);
+  });
+  bind(choose,"submit",async()=>{
+    message.textContent="Checking both properties and fetching two reporting periods…";
+    const values=Object.fromEntries(new FormData(choose));
+    await call("select",{...values,reportDays:Number(values.reportDays),ticket});
+    reload("analytics");
+  });
+  bind(one("#google-cancel"),"click",async()=>{await call("cancel");reload();});
+  bind(one("#google-disconnect"),"click",async()=>{
+    if (!confirm("Remove Google access for this dashboard and agent? Saved reports will remain.")) return;
+    await call("disconnect");reload();
+  });
+  bind(one("#google-window"),"submit",async()=>{
+    await call("period",{reportDays:Number(one("#google-window select").value)});
+    message.textContent="Period saved. Refresh via MCP to load the selected window.";
+  });
+  bind(one("#google-test"),"click",async()=>{
+    message.textContent="Refreshing both properties through the local MCP server…";
+    const result=await fetch("refresh",{method:"POST",headers:{"X-Workspace-Action":"analytics"}});
+    if (!result.ok) throw Error(await result.text());
+    reload("analytics");
+  });
+  call("status").then(info=>{
+    const ready=linked && info.linked;
+    state.textContent=ready?"Linked · Read-only":linked?"Reconnect required":"Not connected";
+    state.classList.toggle("done",ready);
+    if (info.choices) {
+      state.textContent="Choose properties";
+      ticket=info.choices.ticket;
+      const search=choose.elements.searchConsoleProperty, analytics=choose.elements.ga4Property;
+      search.add(new Option("Select a matching site",""));
+      analytics.add(new Option("Select the GA4 property",""));
+      for (const name of info.choices.search) search.add(new Option(name,name));
+      if (info.choices.search.length===1) search.selectedIndex=1;
+      for (const p of info.choices.analytics) analytics.add(new Option(p.label,p.id));
+      choose.hidden=false;
+      return;
+    }
+    start.hidden=false;
+    if (!info.configured && !info.linked) one("#google-desktop").open=true;
+  }).catch(error=>{state.textContent="Setup unavailable";message.textContent=error.message;});
+}

@@ -37,6 +37,7 @@ export async function serveDashboard(folder, args, actions) {
   const getMode = () => executable ? "connector" : actions.mode();
   let updating = false;
   const server = createServer(async (req, res) => {
+    res.setHeader("Referrer-Policy","no-referrer");
     res.setHeader("Cache-Control","no-store");
     res.setHeader("X-Content-Type-Options","nosniff");
     res.setHeader("Content-Security-Policy","default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
@@ -47,6 +48,23 @@ export async function serveDashboard(folder, args, actions) {
     if (req.headers.host !== address.host) return send(403,"Use the printed local dashboard address.");
     try {
       const mode = getMode();
+      const auth = mode==="connector" ? null : actions.google;
+      const cookieName="stfa-"+address.pathname.split("/")[1];
+      const cookie=req.headers.cookie?.split(/; */).find(c=>c.startsWith(cookieName+"="))?.slice(cookieName.length+1);
+      const url=new URL(req.url,address);
+      if (auth && req.method==="GET" && url.pathname==="/oauth2callback") {
+        if (updating) return send(409,"A refresh is running. Try again when it finishes.");
+        updating=true;
+        try {
+          await auth.callback(cookie,url.searchParams);
+          res.writeHead(303,{"Location":address.href+"#sources"});
+          return res.end();
+        } catch (error) {
+          const message=error.message.replace(/[&<>]/g," ");
+          return send(400,'<meta charset="utf-8"><h2>Google connection paused</h2><p>'+message+'</p><a href="'+address.href+'#sources">Back to Connections</a>',"text/html");
+        } finally { updating=false; }
+      }
+      const connection=auth && ["google-status","google-start","google-select","google-disconnect","google-cancel","google-period"].find(name=>req.url===address.pathname+name);
       if (req.method === "GET" && req.url === address.pathname) return send(200,html(mode),"text/html");
       const route = address.pathname + (mode === "import" ? "import" : "refresh");
       const extra = ["plan","inspect","sources","provider"].find(name => req.url === address.pathname + name && typeof actions[name] === "function");
@@ -54,13 +72,27 @@ export async function serveDashboard(folder, args, actions) {
       const scheduling = req.url === address.pathname + "schedule" && typeof actions.schedule === "function";
       const saving = req.url === address.pathname + "outcome" && typeof actions.outcome === "function";
       const tracking = req.url === address.pathname + "tracking" && typeof actions.tracking === "function";
-      if ((!sync && !extra && !tracking && !saving && !scheduling && req.url !== route) || req.method !== "POST") return send(404,"Unknown workspace action.");
-      const expected = sync ? "sync-provider" : extra || (tracking ? "tracking" : saving ? "outcome" : scheduling ? "schedule" : "analytics");
+      if ((!connection && !sync && !extra && !tracking && !saving && !scheduling && req.url !== route) || req.method !== "POST") return send(404,"Unknown workspace action.");
+      const expected = connection || (sync ? "sync-provider" : extra || (tracking ? "tracking" : saving ? "outcome" : scheduling ? "schedule" : "analytics"));
       if (req.headers.origin !== address.origin || req.headers["x-workspace-action"] !== expected)
         return send(403,"Refresh from the open local dashboard.");
       if (updating) return send(409,"A refresh is already running. Try again when it finishes.");
       updating = true;
       try {
+        if (connection) {
+          const input=await uploadedReport(req);
+          if (connection==="google-start") {
+            const started=auth.start(actions.site().page,input.client);
+            res.setHeader("Set-Cookie",cookieName+"="+started.browser+"; Path=/; HttpOnly; SameSite=Lax; Max-Age=600");
+            return send(200,JSON.stringify({url:started.url}),"application/json");
+          }
+          if (connection==="google-status") return send(200,JSON.stringify(auth.status(cookie)),"application/json");
+          if (connection==="google-select") await auth.select(cookie,input,actions.site(),actions.connect);
+          if (connection==="google-cancel") auth.cancel(cookie);
+          if (connection==="google-disconnect") actions.disconnect();
+          if (connection==="google-period") actions.period(input.reportDays);
+          return send(200,"{}","application/json");
+        }
         if (sync) {
           let reports;
           try {

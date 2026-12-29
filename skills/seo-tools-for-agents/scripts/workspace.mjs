@@ -1,3 +1,5 @@
+import { googleConnection, workspaceToken } from "./google-access.mjs";
+import { mcpReport } from "./google-client.mjs";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -129,9 +131,10 @@ function editResults(site) {
   return data.edits;
 }
 
-function readGoogle(site) {
+function readGoogle(site,accessToken) {
+  if (site.googleAuth==="google-mcp" && !accessToken) return mcpReport(root);
   const includeEvents = read("work.json").some(job => job.check === "ga4-events" && job.status !== "done");
-  return googleReport(site, {includeEvents,tracking:trackingFor(site),savedEdits:editResults(site)});
+  return googleReport(site, {accessToken,includeEvents,tracking:trackingFor(site),savedEdits:editResults(site)});
 }
 
 async function refresh(site) {
@@ -139,11 +142,11 @@ async function refresh(site) {
   try { check = await pageCheck(site.page); }
   catch (error) { check = { at: now(), status: null, observed: "Page request failed: " + error.message, next: "Check network access and retry the public page." }; }
   const problems = [];
-  if (site.googleAuth === "application-default") {
+  if (["application-default","google-mcp"].includes(site.googleAuth)) {
     try {
       const {report, previous, failures} = await readGoogle(site);
       problems.push(...failures);
-      if (report.gsc || report.ga4) {
+      if ((report.gsc || report.ga4) && !(site.googleAuth==="google-mcp" && failures.length)) {
         storeReport(report, site, previous);
       } else if (!failures.length) problems.push("Configure at least one Google property.");
     } catch (error) { problems.push(error.message); }
@@ -245,14 +248,56 @@ try {
     const shell = join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
     const nextRun = execFileSync(shell, ["-NoProfile","-NonInteractive","-Command",query], { encoding:"utf8", windowsHide:true, timeout:30000, env:{...process.env,STFA_REFRESH_TASK:name} }).trim();
     if (!(Date.parse(nextRun) > Date.now())) throw Error("Windows did not confirm a future run.");
-    const scope = site.googleAuth === "application-default" ? "Public page and configured Google properties." : "Public page only. Google figures retain their last imported reporting dates.";
+    const scope = ["application-default","google-mcp"].includes(site.googleAuth) ? "Public page and configured Google properties." : "Public page only. Google figures retain their last imported reporting dates.";
     write("schedule.json",json({name,verifiedAt:now(),nextRun,scope}));
     await refresh(site);
   }
   else if (action === "serve" || action === "setup") {
     if (action === "setup") render(site);
+    const google=googleConnection(root,new URL(dashboardAddress(root)).origin);
     await serveDashboard(root, action === "setup" ? [] : args, {
-      mode: () => read("site.json").googleAuth === "application-default" ? "google" : "import",
+      google,
+      site:()=>read("site.json"),
+      mode: () => ["application-default","google-mcp"].includes(read("site.json").googleAuth) ? "google" : "import",
+      connect: async (next,grant,store)=>{
+        const prior=read("site.json");
+        if (existsSync(path("evidence.json"))) {
+          try { validateEvidence(read("evidence.json"),next); }
+          catch { throw Error("Saved reports use different properties. Use the same properties or create a separate client folder."); }
+        }
+        const token=await workspaceToken(next,{get:()=>grant});
+        const {report,previous,failures}=await readGoogle(next,token);
+        if (failures.length || !report.gsc || !report.ga4)
+          throw Error(failures.join(" ") || "Could not verify both properties.");
+        validateEvidence(report,next);
+        if (previous) validateEvidence(previous,next);
+        if (json(read("site.json"))!==json(prior)) throw Error("Settings changed. Reload before connecting.");
+        const old=store.exists()?store.get():null;
+        store.put(grant);
+        try {
+          write("site.json",json(next));
+          saveReport(report,next,previous);
+        } catch(error) {
+          if (old) store.put(old); else store.remove();
+          write("site.json",json(prior));
+          throw error;
+        }
+      },
+      period: days=>{
+        const selected=read("site.json");
+        if (selected.googleAuth!=="google-mcp" || ![7,28,90].includes(days)) throw Error("Choose a valid reporting period.");
+        const next={...selected,reportDays:days};
+        write("site.json",json(next));
+        render(next);
+      },
+      disconnect: ()=>{
+        const selected=read("site.json");
+        if (selected.googleAuth!=="google-mcp") throw Error("No Google MCP connection.");
+        google.disconnect();
+        const next={...selected,googleAuth:"agent-import"};
+        write("site.json",json(next));
+        render(next);
+      },
       html: (mode, provider) => dashboardHtml(read("site.json"), mode, provider),
       save: report => saveReport(report, read("site.json")),
       tracking: input => {
@@ -290,6 +335,7 @@ try {
       },
       sources: async ({searchConsoleProperty,ga4Property,reportDays,googleAuth}) => {
         const selected = read("site.json");
+        if (selected.googleAuth==="google-mcp") throw Error("Disconnect Google before switching connection methods.");
         if (![7,28,90].includes(reportDays) || !["agent-import","application-default"].includes(googleAuth))
           throw Error("Choose a reporting period and connection method.");
         const next = {...selected,reportDays,googleAuth,searchConsoleProperty:searchConsoleProperty.trim() || null,

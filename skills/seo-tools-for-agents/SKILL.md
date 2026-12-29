@@ -7,6 +7,8 @@ description: Set up one website for SEO and run a first evidence-based check. Us
 
 Start here for a new customer. For “set up SEO for my website”, follow [Set up SEO on this computer](LOCAL-SETUP.md) in the customer's project. Run the bundled setup command to create and serve their dashboard, tailor the 90-day plan, verify available data, then select the installed specialist below and run the first job. On return visits, read the existing workspace and continue the open task. Use the same table for a one-off request.
 
+When available, call the project’s stfa-google server with `seo_google_status` and check both properties against this project. Use `seo_google_report` to verify a live read. For sign-in or expired access, direct the owner to Connections in the dashboard. Never ask the owner to paste tokens or OAuth files into chat.
+
 For a general start, use the technical audit on one business-critical page. Investigate a crawl or indexing blocker before planning content for that page. When the page is accessible, keyword research can identify a query and destination, then content planning can turn that decision into a brief. Use performance reporting to establish or revisit a baseline. For an AI visibility goal, start the specialist work with an answer sample and repeat it after an improvement. A specific customer question takes precedence over this general sequence.
 
 1. Reuse the website and goal the user gave you. Read any existing project brief or product-marketing context before asking questions. Establish one audience, market, and business outcome when relevant. Ask for the domain if it is missing.

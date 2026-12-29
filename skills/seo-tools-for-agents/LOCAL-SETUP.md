@@ -2,13 +2,19 @@
 
 Use this workflow when someone asks to set up ongoing SEO for a site. For a one-off question, run the relevant skill directly. Complete setup in a local project the owner controls. If this chat cannot write local files, give the owner a continuation prompt for their local agent containing the site, goal and progress.
 
+## Shared read-only Google connection
+
+For a new client using Codex or Claude Code, prefer the GitHub installer below. It registers the private `stfa-google` stdio server and starts the dashboard. Open **Connections → Connect Google**. The customer signs in, chooses a verified Search Console property covering the focus page and confirms the correct GA4 property. Use the configured Desktop OAuth client or have the owner select the Desktop client file on their own computer. Never request a key, token or client JSON in chat. The dashboard verifies both reads and imports the first comparison. Reopen the project, allow the server, run `seo_google_status`, then verify the properties with `seo_google_report`. When using the standalone workspace command without the installer, register `node /absolute/path/to/google-mcp.mjs /absolute/path/to/seo-workspace` in the project manually.
+
+In shared mode, **Refresh analytics** and scheduled refreshes read both reports via the same local MCP server. The agent can use `seo_search_console` for pages and queries or `seo_analytics` for organic landing pages and event names. Use only that project's approved data. If access is unavailable, open Connections and explain the error. Do not substitute another client's data or fall back to unrelated credentials. ADC, a local connector and report imports remain separate alternatives. Changing saved Google properties requires a separate workspace if existing evidence belongs to different properties.
+
 ## First run and updates
 
 When installing for ongoing site reporting, use the bundled `scripts/workspace.mjs` to run `node workspace.mjs setup seo-workspace https://example.com/service "Increase qualified bookings"` with the actual site and goal. This builds the snapshot and serves the local dashboard in one step. Give the owner the printed link. Fresh setup proposes six dated tasks and enables property-wide reporting. Review these proposals against the business, replace generic tasks with evidence-based actions and keep their due dates relevant. The board does not schedule or execute work. For a page-only request, use the narrower init workflow below. Reuse existing workspaces and preserve their data and reporting preferences.
 
 From the GitHub clone, `node install.mjs PROJECT URL "GOAL"` also installs the project skills. For a client using an older copy, back up any local skill changes and update the bundled skill directory as a unit, then render the existing workspace. Keep site data and local credentials out of the clone and any public web root.
 
-**Overview** uses site totals when supplied and otherwise labels the focus page. The Google refresh reads Web results and GA4 Organic Search over adjacent 7, 28 or 90 day windows ending four days ago. Change the window in **Data sources** and refresh. Import dates come from the file. If a metric is unavailable, omit it. Google may omit rows and reporting time zones differ.
+**Overview** uses site totals when supplied and otherwise labels the focus page. The Google refresh reads Web results and GA4 Organic Search over adjacent 7, 28 or 90 day windows ending four days ago. Change the window in **Connections** and refresh. Import dates come from the file. If a metric is unavailable, omit it. Google may omit rows and reporting time zones differ.
 
 For a verified agent import, include the following optional data alongside the exact-page fields shown below.
 
@@ -18,7 +24,7 @@ For a verified agent import, include the following optional data alongside the e
 
 ### Additional data providers
 
-On **Data sources**, import a JSON object or array of the custom table format below. Include a `page` field matching the exact workspace URL in each object. The same source, title and period replaces that table. Other periods stay available. For a live adapter, launch with `node workspace.mjs serve seo-workspace --provider /absolute/path/to/node /absolute/path/to/provider.mjs`. Select **Refresh provider reports**. A trusted local adapter runs with the workspace as its working directory, reads site.json, queries the owner's authorized tools and prints the same JSON to stdout. Keep credentials in the adapter's own secret store. Only output intended report data. The adapter must finish within 120 seconds and return at most 8 MB. Place --provider after any --connector arguments. Provider refresh is independent of the Google schedule.
+On **Connections**, import a JSON object or array of the custom table format below. Include a `page` field matching the exact workspace URL in each object. The same source, title and period replaces that table. Other periods stay available. For a live adapter, launch with `node workspace.mjs serve seo-workspace --provider /absolute/path/to/node /absolute/path/to/provider.mjs`. Select **Refresh provider reports**. A trusted local adapter runs with the workspace as its working directory, reads site.json, queries the owner's authorized tools and prints the same JSON to stdout. Keep credentials in the adapter's own secret store. Only output intended report data. The adapter must finish within 120 seconds and return at most 8 MB. Place --provider after any --connector arguments. Provider refresh is independent of the Google schedule.
 
 ## Establish the job
 
@@ -35,7 +41,7 @@ Use Node.js 22 or later. Keep this skill and its scripts installed at a stable p
 
 Open the generated `dashboard.html` for an offline snapshot. For everyday use, start `node workspace.mjs serve seo-workspace` and give the owner the printed local link. Keep the process open while using the dashboard. The analytics panel separates exact-page search impressions and clicks from site-wide organic sessions. Use the work filter to review open jobs, decisions awaiting approval and completed checks.
 
-With Google Application Default Credentials configured below, **Refresh analytics** reads Google directly and saves the report locally. With chat-only access, have the agent run the property reads and use **Import agent report** to select its verified JSON. If the owner already has a trusted local connector that fetches current data and imports it into this workspace, start the dashboard with `node workspace.mjs serve seo-workspace --connector "/absolute/path/to/runtime" "/absolute/path/to/adapter" [fixed arguments]`. Use an adapter chosen by the local operator that exits successfully only after validating and saving the report. Keep credentials in the connector. Exercise the button and hand the owner a repeatable launch command or shortcut.
+With shared Google access or Google Application Default Credentials configured below, **Refresh analytics** reads Google directly and saves the report locally. With chat-only access, have the agent run the property reads and use **Import agent report** to select its verified JSON. If the owner already has a trusted local connector that fetches current data and imports it into this workspace, start the dashboard with `node workspace.mjs serve seo-workspace --connector "/absolute/path/to/runtime" "/absolute/path/to/adapter" [fixed arguments]`. Use an adapter chosen by the local operator that exits successfully only after validating and saving the report. Keep credentials in the connector. Exercise the button and hand the owner a repeatable launch command or shortcut.
 
 The separate CLI refresh records a GET of the priority page, its final URL, HTTP response and any X-Robots-Tag. Use URL Inspection for Google's index verdict. Re-running init for the same page preserves saved work. Keep the private workspace out of source control and cloud publishing.
 
@@ -51,7 +57,7 @@ Set the confirmed identifiers in the generated `site.json` fields `searchConsole
       "ga4": { "property": "123456", "organicSessions": 12, "totalSessions": 52, "engagedSessions": 34 }
     }
 
-For unattended Google refreshes, use a local authorized-user Google Application Default Credentials file with read-only Search Console and Analytics scopes and enabled APIs. Set `googleAuth` to `application-default` in site.json and run refresh under the same user that will run the schedule. The runner reads the standard gcloud ADC location or GOOGLE_APPLICATION_CREDENTIALS. By default it requests a rolling 28-day window ending four days ago. Keep credentials outside the project. An agent-only connector does not grant these credentials to a desktop scheduler. In agent-import mode the public check refreshes and the Google figures keep their reporting dates until a new import.
+For the alternative ADC mode, use a local authorized-user Google Application Default Credentials file with read-only Search Console and Analytics scopes and enabled APIs. Set `googleAuth` to `application-default` in site.json and run refresh under the same user that will run the schedule. The runner reads the standard gcloud ADC location or GOOGLE_APPLICATION_CREDENTIALS. By default it requests a rolling 28-day window ending four days ago. Keep credentials outside the project. An agent-only connector does not grant these credentials to a desktop scheduler. In agent-import mode the public check refreshes and the Google figures keep their reporting dates until a new import.
 
 ## Compare search performance
 
