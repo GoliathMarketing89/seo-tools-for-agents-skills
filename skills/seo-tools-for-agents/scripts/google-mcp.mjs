@@ -83,7 +83,7 @@ export async function runGoogleTool(root,name,input={},store=credentialStore(roo
   return {property:ga4Property,from,through,dimension,channel,metrics,rows:data.rows||[],rowCount:data.rowCount??0};
 }
 
-const info={name:"stfa-google",version:"1.14.0"};
+const info={name:"stfa-google",version:"1.14.1"};
 const capabilities={tools:{listChanged:false}};
 const versions=["2025-11-25","2025-06-18","2025-03-26","2024-11-05"];
 const failure=(id,code,message)=>({jsonrpc:"2.0",id,error:{code,message}});

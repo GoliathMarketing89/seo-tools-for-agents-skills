@@ -38,6 +38,6 @@ export function mcpReport(root) {
         }
       } catch { failed(); }
     });
-    send("initialize",{protocolVersion:"2025-11-25",capabilities:{},clientInfo:{name:"stfa-dashboard",version:"1.14.0"}},1);
+    send("initialize",{protocolVersion:"2025-11-25",capabilities:{},clientInfo:{name:"stfa-dashboard",version:"1.14.1"}},1);
   });
 }

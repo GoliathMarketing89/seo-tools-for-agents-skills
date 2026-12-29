@@ -1,7 +1,16 @@
 import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { emptyTracking, windows } from "./tracking.mjs";
+
+// Older dashboards use a 300-character query label as their comparison key.
+// Preserve the source text and distinguish queries with identical prefixes.
+function discoveryQuery(query) {
+  if (query.length <= 300) return {query};
+  const suffix=createHash("sha256").update(query).digest("hex").slice(0,16);
+  return {query:query.slice(0,278).toWellFormed()+"… ["+suffix+"]",fullQuery:query};
+}
 
 export async function request(url, body, token) {
   const response = await fetch(url, {
@@ -63,7 +72,7 @@ export async function googleReport(site, {includeEvents = false, tracking = empt
           });
           tasks.push(async () => {
             const {rows=[]} = await search(period,["query"],null);
-            period.gsc.discovery = rows.map(r=>({query:r.keys[0],...measurements(r)}));
+            period.gsc.discovery = rows.map(r=>({...discoveryQuery(r.keys[0]),...measurements(r)}));
           });
         }
         if (tracking.keywords.length) tasks.push(async () => {

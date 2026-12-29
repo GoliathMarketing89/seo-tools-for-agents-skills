@@ -5,7 +5,19 @@ import { fileURLToPath } from "node:url";
 
 import { createHash } from "node:crypto";
 
-// Only replace unmodified v1.13 files. Check every destination before updating.
+// Only replace known unmodified files. Check every destination before updating.
+const v114={
+  "google-mcp.mjs":"88e2a854f6bb8e893e66a3cdc1573311a63360239285bc8034961eaed0bc3300",
+  "google-client.mjs":"6575b742dea55104c0b3a3de1c1a591c3100b2d0fef048a60bf9b979f9d8c21b",
+  "google.mjs":"6c7b70a97ec0e77bceac8b31b63782865c330c8fd4d1eac05c81d5f5f051b7aa",
+  "google-access.mjs":"eb377b84c1d10508984a62fe21de6b09ca9d78ed18c7096b820e6648a1f31ec8",
+  "dashboard.mjs":"7f0c800dde1777d9c76ff5dd8e5c7938b9907ceef16a434f0a853473deb19c99",
+  "dashboard-server.mjs":"48cbc3de487594181e8bc27108233229afd7cd3b8309541702737d1a4a134911",
+  "dashboard-client.js":"468795d57dbac65c6e53a7249ba1971d42dbeeef82891174b7fef2d623b9ac9d",
+  "dashboard.css":"3878afe034368a0c4deec42a73f12b6cd179558ccf84dbbbdf6e5bc60f1a0a2d",
+  "workspace.mjs":"d63ac9d060ac7cefcb56b2533a118541786f8cb5ef70e8c86e822ae6f1083d0a",
+  "tracking.mjs":"5446920e8d398cb4b217666fcd156f8d4b8ecc4846779d9f3e117b6fe23466f5"
+};
 const previous={
   "seo-performance-report/SKILL.md": "498fbe34f94d33a6fcd55deca9cd1ec1806afb7b5049e09e9b8841788c4f1abf",
   "seo-tools-for-agents/LOCAL-SETUP.md": "0288a054e9f69921a9eb12a41c928ad85444efca6fa52c3a70f6ae452cb3d4b4",
@@ -29,7 +41,9 @@ function upgrade(source,target) {
       if (existsSync(to)) {
         const hash=digest(to);
         if (hash===digest(from)) continue;
-        if (hash!==previous[path.replaceAll("\\","/")]) throw Error("Local changes detected in "+path+". Preserved. Merge or back up your custom version before upgrading.");
+        const key=path.replaceAll("\\","/");
+        const clean114=key.startsWith("seo-tools-for-agents/scripts/") && hash===v114[key.slice("seo-tools-for-agents/scripts/".length)];
+        if (!clean114 && hash!==previous[key]) throw Error("Local changes detected in "+path+". Preserved. Merge or back up your custom version before upgrading.");
       }
       pending.push({from,to});
     }

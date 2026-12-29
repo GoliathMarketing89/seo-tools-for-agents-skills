@@ -204,6 +204,10 @@ dialog::backdrop{background:#0b1a3655}
 .google-box label{margin:9px 0}
 .google-box .note{margin-top:15px}
 .google-box .task-actions{gap:14px}
-.google-box #google-disconnect{color:#ac324b}
+.google-box #google-revoke{color:#ac324b}
+.google-box .agent-consent{display:flex;align-items:flex-start;gap:10px;font-weight:600;line-height:1.5;margin:14px 0 20px}
+.agent-consent input[type=checkbox]{flex:none;width:18px;height:18px;margin:2px 0;accent-color:var(--accent,#315bca)}
+.google-box #google-privacy p{max-width:80ch;line-height:1.55}
+.google-box #google-privacy summary{cursor:pointer;font-weight:600}
 .google-box #google-feedback{font-weight:600}
 .google-box select{width:100%}

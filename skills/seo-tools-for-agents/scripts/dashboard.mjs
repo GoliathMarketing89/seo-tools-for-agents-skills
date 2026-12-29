@@ -242,7 +242,7 @@ function opportunities(evidence,previous,live) {
       return `<div class="report-table" data-rows="${key}" ${i?"hidden":""}><table><thead><tr><th>${field==="page"?"Page":"Query"}</th><th>Clicks</th><th>Change</th><th>Impressions</th><th>CTR</th><th>Avg. pos.</th>${live?"<th>Plan</th>":""}</tr></thead><tbody>
         ${sorted.filter(r=>selected.has(r)).map(r=>{
           const target = r[field], old=prev.get(target), delta=old?r.clicks-old.clicks:null;
-          const label=field==="page"?target.replace(new URL(evidence.page).origin+"/","/"):target;
+          const label=field==="page"?target.replace(new URL(evidence.page).origin+"/","/"):(r.fullQuery??target);
           const note = target+" · Search Console "+evidence.from+" to "+evidence.through+" · "+r.clicks+" clicks on "+r.impressions+" impressions.";
           const filters = Object.keys(slices).filter(k=>slices[k].includes(r));
           return `<tr data-filters="${filters.join(" ")}" ${filters.includes("all")?"":"hidden"}><td>${field==="page"?`<a href="${esc(target)}" target="_blank" rel="noreferrer">${esc(label)}</a>`:esc(label)}</td><td>${number(r.clicks)}</td><td class="${delta>0?"gain":delta<0?"loss":""}">${delta==null?"—":(delta>0?"+":"")+number(delta)}</td><td>${number(r.impressions)}</td><td>${r.impressions?number(r.clicks/r.impressions*100)+"%":"—"}</td><td>${r.position?.toFixed(1)??"—"}</td>${live?`<td><button class="quiet" data-add="${esc(("Review "+field+" · "+label).slice(0,500))}" data-notes="${esc(note.slice(0,2000))}" data-skill="seo-keyword-research">+ Task</button></td>`:""}</tr>`;
@@ -296,13 +296,22 @@ function sourcePanel(site,mode,evidence,custom,address,provider) {
     <div class="google-properties"><div><small>Search Console</small><strong>${esc(site.searchConsoleProperty||"Choose a site")}</strong></div>
       <div><small>Analytics 4</small><strong>${esc(site.ga4Property||"Choose a property")}</strong></div></div>
     <div id="google-signin" hidden>
+      <details id="google-privacy">
+        <summary>How we use and delete Google data</summary>
+        <p>Google grants read access across the account. We list accessible properties so you can choose a site and GA4 property. The local server limits reports to that pair. It reads queries, pages, clicks, impressions, positions, traffic, engagement and events for SEO analysis. Enabled schedules can refresh reports while the dashboard is closed.</p>
+        <p>This computer stores the encrypted connection outside your project. Saved reports, snapshots and tasks stay in your project until you delete them. Protect the project folder and its backups. Disconnect stops future local Google reads. To erase your copies, remove the workspace and any exports or backups you no longer need.</p>
+        <p>Use a trusted agent and check its storage, training and human review settings. Tool results can leave this computer when the agent uses a hosted provider. Revoke access or delete provider history separately. We do not sell Google data, use it for advertising or train general AI models on it.</p>
+        <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">Google API Services User Data Policy and Limited Use requirements</a>
+      </details>
       <details id="google-desktop"><summary>Desktop app settings</summary>
         <p>Choose your Google Cloud Desktop OAuth client JSON if the app hasn't been configured. This file stays on this computer. Never upload a service account key.</p>
         <label>Google desktop client JSON<input id="google-file" type="file" accept=".json,application/json"></label>
         <a href="https://github.com/GoliathMarketing89/seo-tools-for-agents-skills/blob/main/GOOGLE.md" rel="noreferrer" target="_blank">Google app setup guide ↗</a>
       </details>
+      <p>Google lets us list your properties. The dashboard saves SEO reports locally. Your chosen agent and its provider may receive report data when tools run.</p>
+      <label class="agent-consent"><input type="checkbox" id="google-agent-consent" autocomplete="off"> I allow this project’s agent to read the selected reports for SEO analysis.</label>
       <div class="task-actions"><button id="google-start">${linked?"Reconnect Google":"Connect Google"}</button>
-        ${linked?'<button id="google-test" class="secondary">Refresh via MCP</button><button id="google-disconnect" class="quiet">Disconnect</button>':""}</div>
+        ${linked?'<button id="google-test" class="secondary">Refresh via MCP</button><button id="google-disconnect" class="quiet">Disconnect locally</button><button id="google-revoke" class="quiet">Revoke at Google</button>':""}</div>
       ${linked?`<form id="google-window"><label>Next reporting window<select name="reportDays">${ranges}</select></label><button class="secondary">Save period</button></form>
       <p class="note">Disconnect removes local access and keeps saved reports. To revoke Google's grant, <a href="https://myaccount.google.com/connections" target="_blank" rel="noreferrer">manage Google permissions ↗</a>.</p>`:""}
     </div>

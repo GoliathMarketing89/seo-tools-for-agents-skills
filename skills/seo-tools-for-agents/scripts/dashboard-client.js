@@ -365,6 +365,10 @@ if (googlePanel) {
   }
   function reload(hash="sources") { location.hash=hash; location.reload(); }
   bind(one("#google-start"),"click",async()=>{
+    if (!one("#google-agent-consent").checked) {
+      one("#google-agent-consent").focus();
+      throw Error("Confirm agent access before signing in. You can also use manual import.");
+    }
     const file=one("#google-file").files[0];
     let client;
     if (file) {
@@ -373,7 +377,7 @@ if (googlePanel) {
       if (!client?.installed?.client_id) throw Error("Only Google Desktop OAuth client files are supported.");
       client={installed:{client_id:client.installed.client_id,client_secret:client.installed.client_secret}};
     }
-    const result=await call("start",{client});
+    const result=await call("start",{client,allowAgentReports:true});
     if (new URL(result.url).origin!=="https://accounts.google.com") throw Error("Unexpected sign-in address.");
     location.assign(result.url);
   });
@@ -385,8 +389,12 @@ if (googlePanel) {
   });
   bind(one("#google-cancel"),"click",async()=>{await call("cancel");reload();});
   bind(one("#google-disconnect"),"click",async()=>{
-    if (!confirm("Remove Google access for this dashboard and agent? Saved reports will remain.")) return;
+    if (!confirm("Remove the local connection for this workspace? Google authorization and saved reports will remain.")) return;
     await call("disconnect");reload();
+  });
+  bind(one("#google-revoke"),"click",async()=>{
+    if (!confirm("Revoke this Google account’s access grant for the entire app project? Other clients and workspaces using it may also disconnect. Saved reports will remain.")) return;
+    await call("disconnect",{revoke:true});reload();
   });
   bind(one("#google-window"),"submit",async()=>{
     await call("period",{reportDays:Number(one("#google-window select").value)});

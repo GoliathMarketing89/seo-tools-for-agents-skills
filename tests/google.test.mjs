@@ -4,6 +4,23 @@ import {mkdtemp,writeFile,rm} from "node:fs/promises";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {googleReport} from "../skills/seo-tools-for-agents/scripts/google.mjs";
+import {validateBreakdowns} from "../skills/seo-tools-for-agents/scripts/tracking.mjs";
+
+test("long Google queries retain distinct full text and work with older dashboards",async t=>{
+  const texts=["a".repeat(305)+"1","a".repeat(305)+"2"];
+  const site={page:"https://example.com/",searchConsoleProperty:"sc-domain:example.com"};
+  t.mock.method(globalThis,"fetch",async (url,init)=>{
+    const {dimensions}=JSON.parse(init.body);
+    return Response.json({rows:dimensions?.[0]==="query"?texts.map(q=>({keys:[q],clicks:0,impressions:1,position:3})):[]});
+  });
+  const {report}=await googleReport(site,{accessToken:"fixture",tracking:{keywords:[],sitewide:true,changes:[]}});
+  const queries=report.gsc.discovery;
+  assert.deepEqual(queries.map(q=>q.fullQuery),texts);
+  assert.ok(queries.every(q=>q.query.length<=300));
+  assert.notEqual(queries[0].query,queries[1].query);
+  validateBreakdowns({queries},site);
+  assert.throws(()=>validateBreakdowns({queries:[{...queries[0],fullQuery:42}]},site));
+});
 
 test("Google reads two adjacent periods, tolerates missing daily rows and preserves the exact URL filter", async t => {
   const tmp = await mkdtemp(join(tmpdir(), "stfa-google-"));

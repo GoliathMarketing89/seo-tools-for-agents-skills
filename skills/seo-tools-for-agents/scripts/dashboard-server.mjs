@@ -82,6 +82,7 @@ export async function serveDashboard(folder, args, actions) {
         if (connection) {
           const input=await uploadedReport(req);
           if (connection==="google-start") {
+            if (input.allowAgentReports!==true) throw Error("Review how Google reports are shared and confirm agent access first.");
             const started=auth.start(actions.site().page,input.client);
             res.setHeader("Set-Cookie",cookieName+"="+started.browser+"; Path=/; HttpOnly; SameSite=Lax; Max-Age=600");
             return send(200,JSON.stringify({url:started.url}),"application/json");
@@ -89,7 +90,10 @@ export async function serveDashboard(folder, args, actions) {
           if (connection==="google-status") return send(200,JSON.stringify(auth.status(cookie)),"application/json");
           if (connection==="google-select") await auth.select(cookie,input,actions.site(),actions.connect);
           if (connection==="google-cancel") auth.cancel(cookie);
-          if (connection==="google-disconnect") actions.disconnect();
+          if (connection==="google-disconnect") {
+            if (input.revoke!==undefined && typeof input.revoke!=="boolean") throw Error("Invalid disconnect request.");
+            await actions.disconnect(input.revoke===true);
+          }
           if (connection==="google-period") actions.period(input.reportDays);
           return send(200,"{}","application/json");
         }

@@ -272,7 +272,9 @@ try {
         validateEvidence(report,next);
         if (previous) validateEvidence(previous,next);
         if (json(read("site.json"))!==json(prior)) throw Error("Settings changed. Reload before connecting.");
-        const old=store.exists()?store.get():null;
+        let old=null;
+        // A fresh, verified grant can replace an unreadable or legacy grant.
+        if (store.exists()) { try { old=store.get(); } catch {} }
         store.put(grant);
         try {
           write("site.json",json(next));
@@ -290,10 +292,10 @@ try {
         write("site.json",json(next));
         render(next);
       },
-      disconnect: ()=>{
+      disconnect: async (revoke=false)=>{
         const selected=read("site.json");
         if (selected.googleAuth!=="google-mcp") throw Error("No Google MCP connection.");
-        google.disconnect();
+        await google.disconnect(revoke);
         const next={...selected,googleAuth:"agent-import"};
         write("site.json",json(next));
         render(next);

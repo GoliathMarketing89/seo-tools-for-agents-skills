@@ -82,7 +82,8 @@ export function validateBreakdowns(gsc,site) {
     const rows = gsc[field];
     if (rows === undefined) continue;
     if (!Array.isArray(rows) || rows.length > 25000 ||
-      rows.some(row=>!metrics(row) || (field === "pages" ? !belongs(row.page,site) : !shortText(row.query,300))) ||
+      rows.some(row=>!metrics(row) || (field === "pages" ? !belongs(row.page,site) :
+        !shortText(row.query,4096) || (row.fullQuery!==undefined && !shortText(row.fullQuery,4096)))) ||
       new Set(rows.map(row=>(field==="queries" ? row.query.toLowerCase() : row.page))).size !== rows.length)
       throw Error("Check Search Console " + field + " for invalid or duplicate rows.");
   }

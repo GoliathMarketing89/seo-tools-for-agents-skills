@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, mkdirSync, renameSync, writeFileSync, realpathSync, rmSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
@@ -15,9 +15,34 @@ const grantFile = root => {
   return join(directory(),createHash("sha256").update(process.platform==="win32"?path.toLowerCase():path).digest("hex")+".grant");
 };
 
+// Inject this key from a per-user secret manager on systems without DPAPI.
+function grantKey() {
+  const key=process.env.STFA_GOOGLE_GRANT_KEY;
+  if (!/^[a-f0-9]{64}$/i.test(key||"")) throw Error("Set STFA_GOOGLE_GRANT_KEY through your secret manager before connecting Google. See the setup guide.");
+  return Buffer.from(key,"hex");
+}
+
+export function sealedGrant(value,file,decode=false) {
+  const key=grantKey();
+  if (decode) {
+    if (!value.startsWith("stfa1.")) throw Error("Legacy grant. Reconnect Google.");
+    const bytes=Buffer.from(value.slice(6),"base64");
+    if (bytes.length<29) throw Error("Invalid grant.");
+    const cipher=createDecipheriv("aes-256-gcm",key,bytes.subarray(0,12));
+    cipher.setAAD(Buffer.from(file));
+    cipher.setAuthTag(bytes.subarray(12,28));
+    return Buffer.concat([cipher.update(bytes.subarray(28)),cipher.final()]).toString("utf8");
+  }
+  const iv=randomBytes(12);
+  const cipher=createCipheriv("aes-256-gcm",key,iv);
+  cipher.setAAD(Buffer.from(file));
+  const body=Buffer.concat([cipher.update(value,"utf8"),cipher.final()]);
+  return "stfa1."+Buffer.concat([iv,cipher.getAuthTag(),body]).toString("base64");
+}
+
 // Windows DPAPI under the signed-in account. Never place secrets on a command line.
-function protect(value, decode=false) {
-  if (process.platform!=="win32") return value;
+function protect(value,file,decode=false) {
+  if (process.platform!=="win32") return sealedGrant(value,file,decode);
   const script = `$ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Security
 $inputText=[Console]::In.ReadToEnd()
@@ -36,14 +61,14 @@ export function credentialStore(root) {
   return {
     exists:()=>existsSync(file),
     get() {
-      try { return JSON.parse(protect(readFileSync(file,"utf8"),true)); }
+      try { return JSON.parse(protect(readFileSync(file,"utf8"),file,true)); }
       catch { throw Error("Google sign-in unavailable for this workspace. Reconnect under Connections."); }
     },
     put(data) {
       mkdirSync(directory(),{recursive:true,mode:0o700});
       const tmp=file+"."+randomUUID();
       try {
-        writeFileSync(tmp,protect(JSON.stringify(data)),{mode:0o600,flag:"wx"});
+        writeFileSync(tmp,protect(JSON.stringify(data),file),{mode:0o600,flag:"wx"});
         renameSync(tmp,file);
       } finally { rmSync(tmp,{force:true}); }
     },
@@ -116,6 +141,11 @@ async function discover(page,token) {
 
 export function googleConnection(root, origin, store=credentialStore(root)) {
   let pending;
+  let expiry;
+  function clearPending() {
+    clearTimeout(expiry);
+    pending=undefined;
+  }
   const redirect=origin+"/oauth2callback";
   const valid = browser=>pending && pending.browser===browser && Date.now()<pending.expires;
   return {
@@ -125,10 +155,14 @@ export function googleConnection(root, origin, store=credentialStore(root)) {
       return {configured,linked:store.exists(),choices:valid(browser)?pending.choices:undefined};
     },
     start(page, json) {
+      if (process.platform!=="win32") grantKey();
       const client=json?desktop(json):appClient() || (store.exists()?store.get().client:null);
       if (!client) throw Error("Set up a Google Desktop app before continuing.");
       const browser=nonce(),state=nonce(),verifier=nonce();
+      clearPending();
       pending={page,browser,state,client,verifier,expires:Date.now()+600000};
+      expiry=setTimeout(clearPending,600000);
+      expiry.unref();
       const query=new URLSearchParams({client_id:client.client_id,redirect_uri:redirect,response_type:"code",
         state,scope:scopes.join(" "),access_type:"offline",prompt:"consent select_account",
         code_challenge_method:"S256",code_challenge:createHash("sha256").update(verifier).digest("base64url")});
@@ -143,7 +177,9 @@ export function googleConnection(root, origin, store=credentialStore(root)) {
       const data=await exchange({...session.client,grant_type:"authorization_code",code:params.get("code"),
         redirect_uri:redirect,code_verifier:session.verifier});
       if (!data.refresh_token) throw Error("Google did not grant offline access. Reconnect to continue.");
-      session.choices=await discover(session.page,data.access_token);
+      const choices=await discover(session.page,data.access_token);
+      if (pending!==session || !valid(browser)) throw Error("This sign-in expired. Start again.");
+      session.choices=choices;
       session.refresh_token=data.refresh_token;
       session.ticket=nonce();
       session.choices.ticket=session.ticket;
@@ -158,9 +194,24 @@ export function googleConnection(root, origin, store=credentialStore(root)) {
       const next={...site,googleAuth:"google-mcp",searchConsoleProperty,ga4Property,reportDays};
       const grant={page:site.page,client:pending.client,refresh_token:pending.refresh_token,searchConsoleProperty,ga4Property};
       await verifyAndSave(next,grant,store);
-      pending=undefined;
+      clearPending();
     },
-    cancel(browser) { if (valid(browser)) pending=undefined; },
-    disconnect() { pending=undefined; store.remove(); },
+    cancel(browser) { if (valid(browser)) clearPending(); },
+    async disconnect(revoke=false) {
+      clearPending();
+      if (revoke) {
+        const token=store.get().refresh_token;
+        if (!token) throw Error("Manage access in your Google Account.");
+        try {
+          const response=await fetch("https://oauth2.googleapis.com/revoke",{
+            method:"POST",body:new URLSearchParams({token}),redirect:"error",signal:AbortSignal.timeout(15000)
+          });
+          if (!response.ok) throw Error();
+        } catch {
+          throw Error("Google did not confirm revocation. Retry or remove access in your Google Account, then disconnect locally.");
+        }
+      }
+      store.remove();
+    },
   };
 }
